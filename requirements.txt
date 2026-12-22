@@ -3,3 +3,11 @@ Pillow
 requests
 pytest
 kagglehub
+pandas
+Pillow
+requests
+pytest
+kagglehub
+numpy
+torch
+torchvision
