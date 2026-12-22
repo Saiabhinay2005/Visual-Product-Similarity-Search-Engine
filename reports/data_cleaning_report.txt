@@ -1,0 +1,22 @@
+
+            DATA CLEANING REPORT
+            --------------------
+            Original Records: 44441
+
+            Records Removed:
+            ----------------
+            Invalid Images: 0
+            Missing/Blank Metadata: 7
+            Duplicate Images: 0
+            Duplicate Product IDs: 0
+
+            Final Records: 44434
+            Total Records Removed: 7
+            
+            Cleaning Summary:
+            -----------------
+            Original Dataset: 44441
+            Cleaned Dataset: 44434
+            Records Retained: 44434
+            Records Removed: 7
+            
