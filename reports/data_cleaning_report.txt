@@ -1,22 +1,20 @@
+DATA CLEANING REPORT
+--------------------
+Original Records: 2
 
-            DATA CLEANING REPORT
-            --------------------
-            Original Records: 44441
+Records Removed:
+----------------
+Invalid Images: 0
+Missing/Blank Metadata: 0
+Duplicate Images: 0
+Duplicate Product IDs: 0
 
-            Records Removed:
-            ----------------
-            Invalid Images: 0
-            Missing/Blank Metadata: 7
-            Duplicate Images: 0
-            Duplicate Product IDs: 0
+Final Records: 2
+Total Records Removed: 0
 
-            Final Records: 44434
-            Total Records Removed: 7
-            
-            Cleaning Summary:
-            -----------------
-            Original Dataset: 44441
-            Cleaned Dataset: 44434
-            Records Retained: 44434
-            Records Removed: 7
-            
+Cleaning Summary:
+-----------------
+Original Dataset: 2
+Cleaned Dataset: 2
+Records Retained: 2
+Records Removed: 0

@@ -1,5 +1,24 @@
+# Python cache
 __pycache__/
 *.py[cod]
+.pytest_cache/
+
+# Virtual environments
 .venv/
 venv/
-.pytest_cache/
+
+# Raw dataset images
+data/images/
+data/data/
+
+# Generated embeddings and FAISS indexes
+trained/*.npy
+trained/*.faiss
+trained/*.index
+
+# Model weights
+*.pth
+*.pt
+
+# Environment variables
+.env

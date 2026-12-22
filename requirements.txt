@@ -2,3 +2,4 @@ pandas
 Pillow
 requests
 pytest
+kagglehub
