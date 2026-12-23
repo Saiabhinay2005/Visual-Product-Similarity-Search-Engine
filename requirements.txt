@@ -11,3 +11,4 @@ kagglehub
 numpy
 torch
 torchvision
+faiss-cpu==1.16.1

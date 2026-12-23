@@ -28,3 +28,7 @@ EMBEDDINGS_PATH = TRAINED_DIR / "embeddings.npy"
 PRODUCT_MAPPING_PATH = TRAINED_DIR / "product_mapping.json"
 HNSW_INDEX_PATH = TRAINED_DIR / "hnsw_index.faiss"
 FLAT_INDEX_PATH = TRAINED_DIR / "flat_index.faiss"
+# Dataset split files
+GALLERY_IDS_PATH = TRAINED_DIR / "gallery_ids.json"
+TEST_IDS_PATH = TRAINED_DIR / "test_ids.json"
+

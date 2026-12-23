@@ -20,7 +20,9 @@ def test_image_modes(mode):
     (1440, 1080),
     (224, 224),
     (50, 50),
-    (4000, 100)
+    (4000, 100),
+    (1, 10000),
+    (10000, 1)
 ])
 def test_image_dimensions(size):
     image = Image.new("RGB", size)
