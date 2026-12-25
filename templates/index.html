@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Visual Product Similarity Search</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', path='/style.css') }}">
+</head>
+
+<body>
+
+    <header>
+        <h1>Visual Product Similarity Search</h1>
+        <p>Discover visually similar products using an image</p>
+    </header>
+
+    <main class="container">
+
+        <section class="search-panel">
+
+            <h2>Search by Image</h2>
+            <p class="subtitle">Upload a product image or provide an image URL.</p>
+
+            <form action="/search" method="post"
+                  enctype="multipart/form-data">
+
+                <div class="form-group">
+                    <label for="file">Upload Image</label>
+
+                    <input type="file" id="file" name="file"
+                           accept="image/jpeg,image/png,image/webp">
+
+                    <small>JPEG, PNG, WEBP · Maximum 10 MB</small>
+                </div>
+
+                <div class="separator">OR</div>
+
+                <div class="form-group">
+                    <label for="image_url">Image URL</label>
+
+                    <input type="url" id="image_url" name="image_url"
+                           placeholder="https://example.com/product.jpg">
+                </div>
+
+                <div class="form-group">
+                    <label for="mode">Search Method</label>
+
+                    <select id="mode" name="mode">
+                        <option value="hnsw"
+                            {% if mode == "hnsw" %}selected{% endif %}>
+                            HNSW — Approximate Search
+                        </option>
+
+                        <option value="flat"
+                            {% if mode == "flat" %}selected{% endif %}>
+                            Flat — Exact Search
+                        </option>
+                    </select>
+                </div>
+
+                <button type="submit">Search Similar Products</button>
+
+            </form>
+
+            {% if error %}
+                <div class="error-message" role="alert">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+        </section>
+
+        {% if query_image %}
+
+        <section class="query-panel">
+
+            <img src="{{ query_image }}" alt="Query image"
+                 class="query-image">
+
+            <div class="query-details">
+                <h2>Query Image</h2>
+
+                <div class="search-info">
+
+                    <div>
+                        <span>Search Method</span>
+                        <strong>{{ mode | upper }}</strong>
+                    </div>
+
+                    <div>
+                        <span>Response Time</span>
+                        <strong>{{ response_seconds }} seconds</strong>
+                    </div>
+
+                    <div>
+                        <span>Results Found</span>
+                        <strong>{{ results | length }}</strong>
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+
+        {% endif %}
+
+        {% if results %}
+
+        <section class="results-section">
+
+            <h2>Top {{ results | length }} Similar Products</h2>
+
+            <div class="results-grid">
+
+                {% for product in results %}
+
+                <article class="product-card">
+
+                    <span class="rank">#{{ loop.index }}</span>
+
+                    <img src="{{ product.image_url }}"
+                         alt="{{ product.product_name }}"
+                         class="product-image"
+                         loading="lazy">
+
+                    <div class="product-details">
+
+                        <h3>{{ product.product_name }}</h3>
+
+                        <p class="category">{{ product.category }}</p>
+
+                        <div class="similarity">
+                            <span>Similarity Score</span>
+                            <strong>
+                                {{ "%.4f" | format(product.similarity_score) }}
+                            </strong>
+                        </div>
+
+                    </div>
+
+                </article>
+
+                {% endfor %}
+
+            </div>
+
+        </section>
+
+        {% elif query_image %}
+
+            <p class="no-results">No similar products found.</p>
+
+        {% endif %}
+
+    </main>
+
+    <footer>
+        <p>Visual Product Similarity Search Engine</p>
+        <small>Powered by ResNet50 and FAISS</small>
+    </footer>
+
+</body>
+</html>

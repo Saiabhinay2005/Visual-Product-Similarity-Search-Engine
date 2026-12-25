@@ -12,3 +12,8 @@ numpy
 torch
 torchvision
 faiss-cpu==1.16.1
+fastapi
+uvicorn
+jinja2
+python-multipart
+httpx

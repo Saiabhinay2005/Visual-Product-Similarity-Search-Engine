@@ -11,6 +11,7 @@ from config import (
     HNSW_INDEX_PATH,
     EMBEDDING_DIM,
     TOP_K,
+    MIN_SIMILARITY_SCORE,
 )
 
 from feature_extractor import FeatureExtractor
@@ -114,6 +115,10 @@ class SimilaritySearch:
 
             if vector_id == -1:
                 continue
+            similarity_score = float(np.clip(score, -1.0, 1.0))
+
+            if similarity_score < MIN_SIMILARITY_SCORE:
+                continue
 
             # Get actual product ID
             product_id = self.product_mapping[str(vector_id)]
@@ -126,7 +131,7 @@ class SimilaritySearch:
                 "product_name": str(product["product_name"]),
                 "category": str(product["category"]),
                 "image_path": str(product["image_path"]),
-                "similarity_score": float(np.clip(score, -1.0, 1.0)),
+                "similarity_score":  similarity_score
             })
 
         return results

@@ -21,6 +21,7 @@ HNSW_EF_SEARCH = 64
 
 # Similarity search
 TOP_K = 5
+MIN_SIMILARITY_SCORE = 0.5
 
 # Generated files
 METADATA_PATH = TRAINED_DIR / "metadata.csv"
