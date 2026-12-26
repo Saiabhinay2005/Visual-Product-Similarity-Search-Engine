@@ -22,7 +22,9 @@ from preprocess import prepare_image
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.image_dir = resolve_image_dir(download=True).resolve()
-    app.state.search_engine = SimilaritySearch()
+    app.state.search_engine = SimilaritySearch(
+    image_dir=app.state.image_dir
+    )
     yield
 
 

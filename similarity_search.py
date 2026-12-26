@@ -17,11 +17,45 @@ from config import (
 from feature_extractor import FeatureExtractor
 from normalize_embeddings import l2_normalize
 from index_manager import load_index
+from embeddings import resolve_image_path
+
+
+# Extract color histogram from central region
+def extract_color(image):
+
+    image = image.convert("RGB")
+
+    width, height = image.size
+
+    image = image.crop((
+        int(width * 0.30),
+        int(height * 0.25),
+        max(int(width * 0.30) + 1, int(width * 0.70)),
+        max(int(height * 0.25) + 1, int(height * 0.65))
+    ))
+
+    image = image.resize((64, 64))
+
+    histogram = np.array(
+        image.histogram(), dtype=np.float32
+    )
+
+    return histogram / histogram.sum()
+
+
+# Calculate color similarity
+def compare_color(query_color, product_color):
+
+    return float(
+        np.minimum(query_color, product_color).sum()
+    )
 
 
 class SimilaritySearch:
 
-    def __init__(self):
+    def __init__(self, image_dir=None):
+
+        self.image_dir = image_dir
 
         # Load product metadata
         self.metadata = pd.read_csv(
@@ -106,8 +140,16 @@ class SimilaritySearch:
         if top_k == 0:
             return []
 
+        # Retrieve candidates for color reranking
+        candidate_k = top_k
+        query_color = None
+
+        if self.image_dir is not None:
+            candidate_k = min(max(20, top_k), index.ntotal)
+            query_color = extract_color(image)
+
         # Perform cosine similarity search
-        scores, indices = index.search(query, top_k)
+        scores, indices = index.search(query, candidate_k)
 
         results = []
 
@@ -115,6 +157,7 @@ class SimilaritySearch:
 
             if vector_id == -1:
                 continue
+
             similarity_score = float(np.clip(score, -1.0, 1.0))
 
             if similarity_score < MIN_SIMILARITY_SCORE:
@@ -126,12 +169,51 @@ class SimilaritySearch:
             # Get product details
             product = self.metadata.loc[product_id]
 
+            final_score = similarity_score
+
+            # Apply color-based reranking
+            if query_color is not None:
+
+                image_path = resolve_image_path(
+                    self.image_dir,
+                    str(product["image_path"])
+                )
+
+                try:
+                    with Image.open(image_path) as product_image:
+                        product_color = extract_color(product_image)
+                except OSError:
+                    continue
+
+                color_score = compare_color(
+                    query_color, product_color
+                )
+
+                final_score = (
+                    0.8 * similarity_score +
+                    0.2 * color_score
+                )
+
             results.append({
                 "product_id": product_id,
                 "product_name": str(product["product_name"]),
                 "category": str(product["category"]),
                 "image_path": str(product["image_path"]),
-                "similarity_score":  similarity_score
+                "cosine_similarity": similarity_score,
+                "similarity_score": final_score
             })
 
-        return results
+        # Sort products by combined similarity
+        results.sort(
+            key=lambda product: product["similarity_score"],
+            reverse=True)
+        unique_results = []
+        seen_names = set()
+
+        for product in results:
+            name = product["product_name"].strip().lower()
+
+            if name not in seen_names:
+                unique_results.append(product)
+                seen_names.add(name)
+        return unique_results[:top_k]
