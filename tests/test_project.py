@@ -141,7 +141,40 @@ def test_clean_metadata_success():
     valid_images = ['101.jpg', '102.jpg']
     result = clean_metadata(df, valid_images)
     assert len(result) == 2
-    assert result.columns.tolist() == ['product_id', 'product_name', 'category', 'image_path']
+    assert result.columns.tolist() == [
+    'product_id', 'product_name', 'category', 'image_path',
+    'description', 'color', 'gender'
+    ]
+
+    assert result['description'].tolist() == ['A', 'B']
+    assert result['color'].tolist() == ['blue', 'black']
+    assert result['gender'].tolist() == ['Unknown', 'Unknown']
+def test_metadata_attributes():
+    df = pd.DataFrame({
+        "image": ["101.jpg", "102.jpg", "103.jpg", "104.jpg"],
+        "description": ["Shirt", "Shoes", None, "Wallet"],
+        "display name": [
+            "Men Blue Shirt",
+            "Women Gray Shoes",
+            "Unisex Black Bag",
+            "Leather Wallet"
+        ],
+        "category": ["Shirts", "Shoes", "Bags", "Wallets"]
+    })
+
+    result = clean_metadata(df, df["image"].tolist())
+
+    assert result["color"].tolist() == [
+        "blue", "grey", "black", "Unknown"
+    ]
+
+    assert result["gender"].tolist() == [
+        "men", "women", "unisex", "Unknown"
+    ]
+
+    assert result["description"].tolist() == [
+        "Shirt", "Shoes", "", "Wallet"
+    ]
 
 def test_clean_metadata_duplicates():
     df = pd.DataFrame({'image': ['101.jpg', '101.jpg', '102.jpg'], 'display name': ['Shirt', 'Duplicate Shirt', 'Shoes'], 'category': ['Clothing', 'Clothing', 'Footwear']})
@@ -168,7 +201,15 @@ def test_clean_metadata_duplicate_product_ids():
     assert len(result) == 2
 
 def test_save_metadata_success(tmp_path):
-    df = pd.DataFrame({'product_id': ['101', '102'], 'product_name': ['Blue Shirt', 'Black Shoes'], 'category': ['Clothing', 'Footwear'], 'image_path': ['101.jpg', '102.jpg']})
+    df = pd.DataFrame({
+        'product_id': ['101', '102'],
+        'product_name': ['Blue Shirt', 'Black Shoes'],
+        'category': ['Clothing', 'Footwear'],
+        'image_path': ['101.jpg', '102.jpg'],
+        'description': ['A', 'B'],
+        'color': ['blue', 'black'],
+        'gender': ['Unknown', 'Unknown']
+    })
     output_path = tmp_path / 'trained' / 'metadata.csv'
     save_metadata(df, output_path)
     assert output_path.is_file()

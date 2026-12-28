@@ -30,7 +30,13 @@ REQUIRED_COLUMNS = [
 ]
 
 OUTPUT_COLUMNS = [
-    "product_id", "product_name", "category", "image_path"
+    "product_id",
+    "product_name",
+    "category",
+    "image_path",
+    "description",
+    "color",
+    "gender"
 ]
 
 
@@ -346,7 +352,33 @@ def clean_metadata(
         "display name": "product_name",
         "image": "image_path"
     })
+    if "description" not in cleaned_df.columns:
+        cleaned_df["description"] = ""
 
+    cleaned_df["description"] = cleaned_df["description"].fillna("")
+
+    # Extract color from product name
+    colors = (
+        r"\b(black|white|blue|red|green|yellow|pink|brown|"
+        r"grey|gray|orange|purple|beige|maroon|navy|"
+        r"teal|silver|gold|cream|olive|multicolor)\b"
+    )
+
+    names = cleaned_df["product_name"].str.lower()
+
+    cleaned_df["color"] = (
+        names.str.extract(colors, expand=False)
+        .replace("gray", "grey")
+        .fillna("Unknown")
+    )
+
+    # Extract gender from product name
+    cleaned_df["gender"] = (
+        names.str.extract(
+            r"\b(unisex|women|men|girls|boys)\b",
+            expand=False
+        ).fillna("Unknown")
+    )
     logger.info(
         "Cleaning completed: %d retained, %d removed",
         final_count,
