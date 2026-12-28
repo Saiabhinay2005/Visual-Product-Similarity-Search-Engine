@@ -12,9 +12,9 @@ data/images/
 data/data/
 
 # Generated embeddings and FAISS indexes
-trained/*.npy
-trained/*.faiss
-trained/*.index
+outputs/*/*.npy
+outputs/*/*.faiss
+outputs/*/*.index
 
 # Model weights
 *.pth

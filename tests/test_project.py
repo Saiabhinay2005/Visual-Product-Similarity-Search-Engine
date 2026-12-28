@@ -1,4 +1,7 @@
-import sys, pandas as pd, pytest, image_input, torch, numpy as np, json, faiss, similarity_search as ss
+import sys, pandas as pd, pytest, torch, numpy as np, json, faiss
+
+from preprocessing import image_input
+from retrieval import similarity_search as ss
 from pathlib import Path
 from io import BytesIO
 from unittest.mock import patch, Mock
@@ -7,15 +10,15 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dataset import load_metadata, inspect_dataset, validate_images, clean_metadata, save_metadata, prepare_dataset
-from image_input import validate_image_file, download_image, load_image, validate_image_url
-from preprocess import prepare_image, preprocess_image
+from preprocessing.dataset import load_metadata, inspect_dataset, validate_images, clean_metadata, save_metadata, prepare_dataset
+from preprocessing.image_input import validate_image_file, download_image, load_image, validate_image_url
+from preprocessing.preprocess import prepare_image, preprocess_image
 from config import IMAGE_SIZE, EMBEDDING_DIM, HNSW_EF_CONSTRUCTION, HNSW_EF_SEARCH, HNSW_M
-from feature_extractor import FeatureExtractor
-from embeddings import generate_embeddings, load_products, resolve_image_path, save_outputs, validate_embeddings
-from normalize_embeddings import l2_normalize
-from index_manager import build_flat_index, build_hnsw_index, save_index, load_index
-from evaluation import precision_at_k, recall_at_k, hnsw_recall_at_k
+from feature_extraction.feature_extractor import FeatureExtractor
+from feature_extraction.embeddings import generate_embeddings, load_products, resolve_image_path, save_outputs, validate_embeddings
+from feature_extraction.normalize_embeddings import l2_normalize
+from indexing.index_manager import build_flat_index, build_hnsw_index, save_index, load_index
+from evaluation.evaluation import precision_at_k, recall_at_k, hnsw_recall_at_k
 
 
 # Dataset tests
@@ -186,7 +189,7 @@ def test_save_metadata_missing_columns(tmp_path):
         save_metadata(df, output_path)
 
 def test_prepare_dataset_success(tmp_path, monkeypatch):
-    monkeypatch.setattr('dataset.PROJECT_ROOT', tmp_path)
+    monkeypatch.setattr('preprocessing.dataset.PROJECT_ROOT', tmp_path)
     data_dir = tmp_path / 'data'
     image_dir = data_dir / 'images'
     image_dir.mkdir(parents=True)
@@ -231,13 +234,13 @@ def test_validate_empty_image():
         validate_image_file(image_buffer)
 
 def test_validate_oversized_image():
-    from image_input import MAX_FILE_SIZE
+    from preprocessing.image_input import MAX_FILE_SIZE
     image_buffer = BytesIO(b'A' * (MAX_FILE_SIZE + 1))
     with pytest.raises(ValueError, match='10 MB limit'):
         validate_image_file(image_buffer)
 
 def test_validate_excessive_pixel_count(monkeypatch):
-    import image_input
+    from preprocessing import image_input
     monkeypatch.setattr(image_input, 'MAX_IMAGE_PIXELS', 100)
     image_buffer = BytesIO()
     Image.new('RGB', (20, 10)).save(image_buffer, format='JPEG')
@@ -289,28 +292,28 @@ def test_download_image_success():
     Image.new('RGB', (20, 20)).save(image_bytes, format='PNG')
     image_data = image_bytes.getvalue()
     response = create_mock_response(content=image_data)
-    with patch('image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('image_input.requests.get', return_value=response):
+    with patch('preprocessing.image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('preprocessing.image_input.requests.get', return_value=response):
         image = download_image('https://example.com/image.png')
     assert image.format == 'PNG'
     assert image.size == (20, 20)
 
 def test_download_image_invalid_content():
     response = create_mock_response(content=b'this is not an image')
-    with patch('image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('image_input.requests.get', return_value=response):
+    with patch('preprocessing.image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('preprocessing.image_input.requests.get', return_value=response):
         with pytest.raises(ValueError):
             download_image('https://example.com/image.png')
 
 def test_download_image_http_error():
     response = create_mock_response(status_code=404)
     response.raise_for_status.side_effect = image_input.requests.HTTPError('404 Not Found')
-    with patch('image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('image_input.requests.get', return_value=response):
+    with patch('preprocessing.image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('preprocessing.image_input.requests.get', return_value=response):
         with pytest.raises(image_input.requests.HTTPError):
             download_image('https://example.com/image.png')
 
 def test_download_image_too_large():
     large_content = b'x' * (image_input.MAX_FILE_SIZE + 1)
     response = create_mock_response(content=large_content)
-    with patch('image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('image_input.requests.get', return_value=response):
+    with patch('preprocessing.image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('preprocessing.image_input.requests.get', return_value=response):
         with pytest.raises(ValueError, match='10 MB'):
             download_image('https://example.com/image.png')
 
@@ -320,13 +323,13 @@ def test_download_image_redirect():
     image_bytes = BytesIO()
     Image.new('RGB', (20, 20)).save(image_bytes, format='PNG')
     success_response = create_mock_response(content=image_bytes.getvalue())
-    with patch('image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('image_input.requests.get', side_effect=[redirect_response, success_response]):
+    with patch('preprocessing.image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('preprocessing.image_input.requests.get', side_effect=[redirect_response, success_response]):
         image = download_image('https://example.com/redirect.png')
     assert image.format == 'PNG'
 
 def test_download_image_empty_response():
     response = create_mock_response(content=b'')
-    with patch('image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('image_input.requests.get', return_value=response):
+    with patch('preprocessing.image_input.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch('preprocessing.image_input.requests.get', return_value=response):
         with pytest.raises(ValueError, match='empty'):
             download_image('https://example.com/image.png')
 
@@ -340,7 +343,7 @@ def test_load_image_from_uploaded_file():
 
 def test_load_image_from_url():
     expected_image = Image.new('RGB', (20, 20))
-    with patch('image_input.download_image', return_value=expected_image) as mock_download:
+    with patch('preprocessing.image_input.download_image', return_value=expected_image) as mock_download:
         image = load_image('https://example.com/image.png')
     mock_download.assert_called_once_with('https://example.com/image.png')
     assert image.size == (20, 20)

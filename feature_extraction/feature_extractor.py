@@ -4,7 +4,7 @@ import torch
 from PIL import Image
 from torchvision import models
 
-from preprocess import preprocess_image
+from preprocessing.preprocess import preprocess_image
 
 
 class FeatureExtractor:

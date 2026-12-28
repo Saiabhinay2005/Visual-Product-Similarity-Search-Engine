@@ -14,10 +14,10 @@ from config import (
     MIN_SIMILARITY_SCORE,
 )
 
-from feature_extractor import FeatureExtractor
-from normalize_embeddings import l2_normalize
-from index_manager import load_index
-from embeddings import resolve_image_path
+from feature_extraction.feature_extractor import FeatureExtractor
+from feature_extraction.normalize_embeddings import l2_normalize
+from indexing.index_manager import load_index
+from feature_extraction.embeddings import resolve_image_path
 
 
 # Extract color histogram from central region

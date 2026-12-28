@@ -1,10 +1,10 @@
-
 from pathlib import Path
 
 # Project directories
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-TRAINED_DIR = BASE_DIR / "trained"
+OUTPUTS_DIR = BASE_DIR / "outputs"
+RESNET50_DIR = OUTPUTS_DIR / "resnet50"
 
 # Dataset
 DATASET_NAME = "nirmalsankalana/fashion-product-text-images-dataset"
@@ -23,13 +23,13 @@ HNSW_EF_SEARCH = 64
 TOP_K = 5
 MIN_SIMILARITY_SCORE = 0.5
 
-# Generated files
-METADATA_PATH = TRAINED_DIR / "metadata.csv"
-EMBEDDINGS_PATH = TRAINED_DIR / "embeddings.npy"
-PRODUCT_MAPPING_PATH = TRAINED_DIR / "product_mapping.json"
-HNSW_INDEX_PATH = TRAINED_DIR / "hnsw_index.faiss"
-FLAT_INDEX_PATH = TRAINED_DIR / "flat_index.faiss"
-# Dataset split files
-GALLERY_IDS_PATH = TRAINED_DIR / "gallery_ids.json"
-TEST_IDS_PATH = TRAINED_DIR / "test_ids.json"
+# Common dataset files
+METADATA_PATH = OUTPUTS_DIR / "metadata.csv"
+GALLERY_IDS_PATH = OUTPUTS_DIR / "gallery_ids.json"
+TEST_IDS_PATH = OUTPUTS_DIR / "test_ids.json"
 
+# ResNet50 generated files
+EMBEDDINGS_PATH = RESNET50_DIR / "embeddings.npy"
+PRODUCT_MAPPING_PATH = RESNET50_DIR / "product_mapping.json"
+HNSW_INDEX_PATH = RESNET50_DIR / "hnsw_index.faiss"
+FLAT_INDEX_PATH = RESNET50_DIR / "flat_index.faiss"

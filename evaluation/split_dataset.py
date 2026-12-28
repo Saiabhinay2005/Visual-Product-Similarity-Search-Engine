@@ -1,7 +1,7 @@
 import json
 import pandas as pd
 
-from config import METADATA_PATH, TRAINED_DIR
+from config import METADATA_PATH, GALLERY_IDS_PATH, TEST_IDS_PATH
 
 
 def split_dataset():
@@ -30,10 +30,10 @@ def split_dataset():
     assert not set(gallery_ids).intersection(test_ids)
     assert len(gallery_ids) + len(test_ids) == len(metadata)
 
-    with open(TRAINED_DIR / "gallery_ids.json", "w") as file:
+    with open(GALLERY_IDS_PATH, "w") as file:
         json.dump(gallery_ids, file)
 
-    with open(TRAINED_DIR / "test_ids.json", "w") as file:
+    with open(TEST_IDS_PATH, "w") as file:
         json.dump(test_ids, file)
 
     print("Total products:", len(metadata))

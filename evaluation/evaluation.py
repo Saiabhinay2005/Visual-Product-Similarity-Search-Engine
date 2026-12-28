@@ -12,7 +12,7 @@ from config import (
     TOP_K,
 )
 
-from index_manager import (
+from indexing.index_manager import (
     load_embeddings,
     build_flat_index,
     build_hnsw_index,

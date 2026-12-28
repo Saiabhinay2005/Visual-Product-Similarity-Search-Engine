@@ -20,9 +20,9 @@ from config import (
     METADATA_PATH,
     PRODUCT_MAPPING_PATH,
 )
-from feature_extractor import FeatureExtractor
-from normalize_embeddings import l2_normalize
-from preprocess import preprocess_image
+from feature_extraction.feature_extractor import FeatureExtractor
+from feature_extraction.normalize_embeddings import l2_normalize
+from preprocessing.preprocess import preprocess_image
 
 try:
     from tqdm import tqdm

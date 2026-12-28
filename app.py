@@ -12,10 +12,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from config import BASE_DIR, TOP_K
-from image_input import load_image
-from similarity_search import SimilaritySearch
-from embeddings import resolve_image_dir, resolve_image_path
-from preprocess import prepare_image
+from preprocessing.image_input import load_image
+from retrieval.similarity_search import SimilaritySearch
+from feature_extraction.embeddings import resolve_image_dir, resolve_image_path
+from preprocessing.preprocess import prepare_image
 
 
 # Load model, indexes and image directory
