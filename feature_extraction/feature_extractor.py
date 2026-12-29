@@ -3,49 +3,89 @@ import torch
 
 from PIL import Image
 from torchvision import models
+from transformers import CLIPModel, CLIPProcessor
 
 from preprocessing.preprocess import preprocess_image
 
 
 class FeatureExtractor:
 
-    def __init__(self):
+    def __init__(self, model_name="resnet50"):
 
-        # 1. Select CPU or GPU
+        self.model_name = model_name
+
+        # Select CPU or GPU
         self.device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
         )
 
-        # 2. Load pretrained ResNet50
-        self.model = models.resnet50(
-            weights=models.ResNet50_Weights.IMAGENET1K_V2
-        )
+        # Load the selected pretrained model
+        if model_name == "resnet50":
+            self.model = models.resnet50(
+                weights=models.ResNet50_Weights.IMAGENET1K_V2
+            )
+            self.model.fc = torch.nn.Identity()
 
-        # 3. Remove classification layer
-        self.model.fc = torch.nn.Identity()
+        elif model_name == "clip":
+            self.model = CLIPModel.from_pretrained(
+                "openai/clip-vit-base-patch32"
+            )
+            self.processor = CLIPProcessor.from_pretrained(
+                "openai/clip-vit-base-patch32"
+            )
 
-        # 4. Set evaluation mode and move model to device
+        else:
+            raise ValueError("Invalid model name.")
+
         self.model.eval()
         self.model.to(self.device)
 
     @torch.inference_mode()
     def extract_batch(self, images: list[Image.Image]) -> np.ndarray:
-        """Extract 2048-dimensional features from multiple images."""
 
-        # 5. Preprocess and stack images
-        batch = torch.stack([
-            preprocess_image(image) for image in images
-        ])
+        # Apply model-specific preprocessing and feature extraction
+        if self.model_name == "clip":
+            inputs = self.processor(
+                images=images, return_tensors="pt"
+            ).to(self.device)
 
-        batch = batch.to(self.device)
+            features = self.model.get_image_features(**inputs)
 
-        # 6. Extract features
-        features = self.model(batch)
+            if not isinstance(features, torch.Tensor):
+                features = features.pooler_output
 
-        # 7. Convert features into NumPy array
+        else:
+            batch = torch.stack([
+                preprocess_image(image) for image in images
+            ]).to(self.device)
+
+            features = self.model(batch)
+
         return features.cpu().numpy().astype(np.float32)
 
     def extract(self, image: Image.Image) -> np.ndarray:
-        """Extract 2048-dimensional features from a single image."""
 
         return self.extract_batch([image])[0]
+
+    @torch.inference_mode()
+    def extract_text(self, text: str) -> np.ndarray:
+
+        if self.model_name != "clip":
+            raise ValueError("Text extraction requires CLIP.")
+
+        if not text.strip():
+            raise ValueError("Enter a text query.")
+
+        # Tokenize text and generate its embedding
+        inputs = self.processor(
+            text=[text],
+            return_tensors="pt",
+            truncation=True
+        ).to(self.device)
+
+        features = self.model.get_text_features(**inputs)
+
+        if not isinstance(features, torch.Tensor):
+            features = features.pooler_output
+
+        return features.cpu().numpy().astype(np.float32)[0]

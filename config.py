@@ -5,6 +5,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 OUTPUTS_DIR = BASE_DIR / "outputs"
 RESNET50_DIR = OUTPUTS_DIR / "resnet50"
+CLIP_DIR = OUTPUTS_DIR / "clip"
 
 # Dataset
 DATASET_NAME = "nirmalsankalana/fashion-product-text-images-dataset"
@@ -12,6 +13,7 @@ DATASET_NAME = "nirmalsankalana/fashion-product-text-images-dataset"
 # Image preprocessing and feature extraction
 IMAGE_SIZE = 224
 EMBEDDING_DIM = 2048
+CLIP_EMBEDDING_DIM = 512
 BATCH_SIZE = 64
 
 # FAISS HNSW parameters
@@ -33,3 +35,9 @@ EMBEDDINGS_PATH = RESNET50_DIR / "embeddings.npy"
 PRODUCT_MAPPING_PATH = RESNET50_DIR / "product_mapping.json"
 HNSW_INDEX_PATH = RESNET50_DIR / "hnsw_index.faiss"
 FLAT_INDEX_PATH = RESNET50_DIR / "flat_index.faiss"
+
+# CLIP generated files
+CLIP_EMBEDDINGS_PATH = CLIP_DIR / "embeddings.npy"
+CLIP_PRODUCT_MAPPING_PATH = CLIP_DIR / "product_mapping.json"
+CLIP_HNSW_INDEX_PATH = CLIP_DIR / "hnsw_index.faiss"
+CLIP_FLAT_INDEX_PATH = CLIP_DIR / "flat_index.faiss"

@@ -19,6 +19,9 @@ from config import (
     EMBEDDINGS_PATH,
     METADATA_PATH,
     PRODUCT_MAPPING_PATH,
+    CLIP_EMBEDDING_DIM,
+    CLIP_EMBEDDINGS_PATH,
+    CLIP_PRODUCT_MAPPING_PATH,
 )
 from feature_extraction.feature_extractor import FeatureExtractor
 from feature_extraction.normalize_embeddings import l2_normalize
@@ -135,22 +138,38 @@ def load_products(
 
 
 class ProductImageDataset(Dataset):
-    """PyTorch Dataset returning preprocessed tensors in exact metadata order."""
+    """Load product images in exact metadata order."""
 
-    def __init__(self, image_paths: list[str], image_dir: Path):
+    def __init__(self, image_paths: list[str], image_dir: Path,
+                 model_name="resnet50"):
+
         self.image_dir = Path(image_dir)
+        self.model_name = model_name
+
         self.resolved_paths = [
-            resolve_image_path(self.image_dir, filename) for filename in image_paths
+            resolve_image_path(self.image_dir, filename)
+            for filename in image_paths
         ]
 
     def __len__(self) -> int:
         return len(self.resolved_paths)
 
-    def __getitem__(self, index: int) -> torch.Tensor:
+    def __getitem__(self, index: int):
+
         path = self.resolved_paths[index]
+
         with Image.open(path) as img:
             img.load()
+
+            # CLIP applies its own preprocessing
+            if self.model_name == "clip":
+                return img.convert("RGB")
+
             return preprocess_image(img)
+
+
+def collate_images(images):
+    return images
 
 
 def validate_embeddings(
@@ -247,16 +266,39 @@ def default_num_workers() -> int:
 def generate_embeddings(
     metadata_path: Path = METADATA_PATH,
     image_dir: Path | str | None = None,
-    output_path: Path = EMBEDDINGS_PATH,
-    mapping_path: Path = PRODUCT_MAPPING_PATH,
+    output_path: Path | None = None,
+    mapping_path: Path | None = None,
     batch_size: int = BATCH_SIZE,
     num_workers: int | None = None,
     limit: int | None = None,
     use_amp: bool = False,
     download: bool = False,
     extractor: FeatureExtractor | None = None,
+    model_name: str = "resnet50",
 ) -> tuple[np.ndarray, list[str], dict]:
-    """Extract, normalize, validate, and save ResNet50 product embeddings."""
+    """Extract, normalize, validate, and save product embeddings."""
+    if model_name == "resnet50":
+        embedding_dim = EMBEDDING_DIM
+        default_output = EMBEDDINGS_PATH
+        default_mapping = PRODUCT_MAPPING_PATH
+    elif model_name == "clip":
+        embedding_dim = CLIP_EMBEDDING_DIM
+        default_output = CLIP_EMBEDDINGS_PATH
+        default_mapping = CLIP_PRODUCT_MAPPING_PATH
+    else:
+        raise ValueError("Invalid model name.")
+
+    # Protect full catalogue files during limited test runs.
+    if limit is not None and (
+        output_path is None or mapping_path is None
+        or Path(output_path).resolve() in {EMBEDDINGS_PATH.resolve(), CLIP_EMBEDDINGS_PATH.resolve()}
+        or Path(mapping_path).resolve() in {PRODUCT_MAPPING_PATH.resolve(), CLIP_PRODUCT_MAPPING_PATH.resolve()}
+    ):
+        raise ValueError("Specify separate output paths when using --limit.")
+
+    output_path = output_path or default_output
+    mapping_path = mapping_path or default_mapping
+
     if batch_size <= 0:
         raise ValueError(f"batch_size must be positive, got {batch_size}")
 
@@ -273,7 +315,7 @@ def generate_embeddings(
     logger.info("Using image directory: %s", resolved_image_dir)
 
     if extractor is None:
-        extractor = FeatureExtractor()
+        extractor = FeatureExtractor(model_name)
 
     device = extractor.device
     is_cuda = device.type == "cuda"
@@ -285,18 +327,21 @@ def generate_embeddings(
     else:
         logger.info("Using CPU (amp disabled)")
 
-    dataset = ProductImageDataset(image_paths=image_paths, image_dir=resolved_image_dir)
+    dataset = ProductImageDataset(
+        image_paths=image_paths, image_dir=resolved_image_dir, model_name=model_name
+    )
     dataloader = DataLoader(
         dataset,
         batch_size=batch_size,
         shuffle=False,  # Preserve exact row alignment with metadata and product_ids
         num_workers=num_workers,
-        pin_memory=is_cuda,
+        pin_memory=is_cuda and model_name == "resnet50",
+        collate_fn=collate_images if model_name == "clip" else None,
         persistent_workers=num_workers > 0,
     )
 
     # Pre-allocate output matrix to avoid keeping batches in a list and vstacking.
-    embeddings = np.empty((total_products, EMBEDDING_DIM), dtype=np.float32)
+    embeddings = np.empty((total_products, embedding_dim), dtype=np.float32)
 
     start_time = time.perf_counter()
     offset = 0
@@ -309,19 +354,20 @@ def generate_embeddings(
 
     with torch.inference_mode():
         for batch_idx, batch in enumerate(iterator, start=1):
-            batch = batch.to(device, non_blocking=is_cuda)
-
-            if amp_enabled:
-                with torch.amp.autocast(device_type="cuda", dtype=torch.float16):
-                    features = extractor.model(batch)
+            if model_name == "clip":
+                with torch.amp.autocast(device_type=device.type, enabled=amp_enabled, dtype=torch.float16):
+                    features_np = extractor.extract_batch(batch)
             else:
-                features = extractor.model(batch)
+                batch = batch.to(device, non_blocking=is_cuda)
+                if amp_enabled:
+                    with torch.amp.autocast(device_type="cuda", dtype=torch.float16):
+                        features = extractor.model(batch)
+                else:
+                    features = extractor.model(batch)
+                features_np = features.float().cpu().numpy()
 
-            features_np = features.float().cpu().numpy()
-            if features_np.shape[1] != EMBEDDING_DIM:
-                raise ValueError(
-                    f"Expected feature dim {EMBEDDING_DIM}, got {features_np.shape[1]}"
-                )
+            if features_np.shape != (len(batch), embedding_dim):
+                raise ValueError(f"Invalid feature shape: {features_np.shape}")
 
             batch_len = features_np.shape[0]
             embeddings[offset : offset + batch_len] = l2_normalize(features_np)
@@ -344,7 +390,7 @@ def generate_embeddings(
         throughput,
     )
 
-    stats = validate_embeddings(embeddings, product_ids, expected_dim=EMBEDDING_DIM)
+    stats = validate_embeddings(embeddings, product_ids, expected_dim=embedding_dim)
     stats["elapsed_seconds"] = round(elapsed, 2)
     stats["images_per_second"] = round(throughput, 1)
     logger.info("Validation passed: %s", stats)
@@ -361,13 +407,14 @@ def generate_embeddings(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate L2-normalized ResNet50 embeddings for cleaned products."
+        description="Generate L2-normalized product embeddings."
     )
+    parser.add_argument("--model", choices=["resnet50", "clip"], default="resnet50")
     parser.add_argument("--metadata", type=Path, default=METADATA_PATH)
     parser.add_argument("--image-dir", type=Path, default=None)
     parser.add_argument("--download", action="store_true", help="Download dataset via kagglehub if missing.")
-    parser.add_argument("--output", type=Path, default=EMBEDDINGS_PATH)
-    parser.add_argument("--mapping-output", type=Path, default=PRODUCT_MAPPING_PATH)
+    parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--mapping-output", type=Path, default=None)
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--limit", type=int, default=None, help="Process only the first N products for testing.")
@@ -387,4 +434,5 @@ if __name__ == "__main__":
         limit=args.limit,
         use_amp=args.amp,
         download=args.download,
+        model_name=args.model,
     )

@@ -1,11 +1,16 @@
+import argparse
 import json
 import time
 from collections import Counter
 
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.metrics import confusion_matrix, accuracy_score
 
 from config import (
+    BASE_DIR,
     METADATA_PATH,
     GALLERY_IDS_PATH,
     TEST_IDS_PATH,
@@ -37,16 +42,109 @@ def hnsw_recall_at_k(flat_ids, hnsw_ids):
     return len(set(flat_ids) & set(hnsw_ids)) / len(flat_ids)
 
 
-def evaluate():
+def save_confusion_matrix(
+    actual_categories,
+    predicted_categories,
+    labels,
+    output_dir,
+    index_name
+):
 
-    embeddings, product_mapping = load_embeddings()
+    # Generate complete confusion matrix
+    matrix = confusion_matrix(
+        actual_categories,
+        predicted_categories,
+        labels=labels
+    )
 
+    df = pd.DataFrame(
+        matrix,
+        index=labels,
+        columns=labels
+    )
+
+    # Save complete confusion matrix as CSV
+    df.to_csv(
+        output_dir / f"{index_name}_confusion_matrix.csv",
+        index_label="Actual Category"
+    )
+
+    # Select ten categories with the most test samples
+    top_categories = df.sum(axis=1).nlargest(10).index
+
+    top_matrix = df.loc[top_categories, top_categories].copy()
+
+    # Include predictions outside the selected categories
+    top_matrix["Other"] = (
+        df.loc[top_categories].sum(axis=1)
+        - top_matrix.sum(axis=1)
+    )
+
+    # Generate readable confusion matrix
+    fig, ax = plt.subplots(figsize=(14, 10))
+
+    image = ax.imshow(top_matrix, cmap="Blues")
+
+    fig.colorbar(image, ax=ax, label="Prediction Count")
+
+    ax.set_xticks(range(len(top_matrix.columns)))
+    ax.set_yticks(range(len(top_matrix.index)))
+
+    ax.set_xticklabels(
+        top_matrix.columns,
+        rotation=45,
+        ha="right"
+    )
+
+    ax.set_yticklabels(top_matrix.index)
+
+    # Display prediction counts inside cells
+    max_value = top_matrix.to_numpy().max()
+
+    for i in range(top_matrix.shape[0]):
+        for j in range(top_matrix.shape[1]):
+
+            value = top_matrix.iloc[i, j]
+
+            ax.text(
+                j, i, str(value),
+                ha="center",
+                va="center",
+                color="white" if value > max_value / 2 else "black"
+            )
+
+    ax.set_xlabel("Predicted Category")
+    ax.set_ylabel("Actual Category")
+
+    model_name = output_dir.parent.name.upper()
+
+    ax.set_title(
+        f"{model_name} {index_name.upper()} - Top 10 Categories"
+    )
+
+    fig.tight_layout()
+
+    fig.savefig(
+        output_dir / f"{index_name}_top10_confusion_matrix.png",
+        dpi=200
+    )
+
+    plt.close(fig)
+
+
+def evaluate(model_name="resnet50"):
+
+    # Load embeddings and mapping for the selected model
+    embeddings, product_mapping = load_embeddings(model_name)
+
+    # Load gallery and testing product IDs
     with open(GALLERY_IDS_PATH, "r", encoding="utf-8") as file:
         gallery_ids = set(map(str, json.load(file)))
 
     with open(TEST_IDS_PATH, "r", encoding="utf-8") as file:
         test_ids = set(map(str, json.load(file)))
 
+    # Validate dataset split
     if gallery_ids & test_ids:
         raise ValueError("Gallery and testing products overlap.")
 
@@ -56,18 +154,18 @@ def evaluate():
     if not gallery_ids or not test_ids:
         raise ValueError("Gallery or testing dataset is empty.")
 
+    # Load product metadata
     metadata = pd.read_csv(
         METADATA_PATH,
         dtype={"product_id": str}
-    )
-
-    metadata = metadata.set_index("product_id")
+    ).set_index("product_id")
 
     if not metadata.index.is_unique:
         raise ValueError("Duplicate product IDs in metadata.")
 
     categories = metadata["category"].to_dict()
 
+    # Identify gallery and test embedding rows
     gallery_rows = [
         i for i in range(len(embeddings))
         if product_mapping[str(i)] in gallery_ids
@@ -81,6 +179,7 @@ def evaluate():
     gallery_embeddings = embeddings[gallery_rows]
     test_embeddings = embeddings[test_rows]
 
+    # Get categories of gallery and testing products
     gallery_categories = [
         categories[product_mapping[str(i)]]
         for i in gallery_rows
@@ -91,13 +190,18 @@ def evaluate():
         for i in test_rows
     ]
 
+    # Count relevant gallery products in each category
     category_counts = Counter(gallery_categories)
 
     del embeddings
 
+    print("Model:", model_name)
+    print("Embedding dimensions:", gallery_embeddings.shape[1])
     print("Gallery products:", len(gallery_embeddings))
     print("Testing products:", len(test_embeddings))
+    print("Total categories:", len(set(categories.values())))
 
+    # Build indexes using only gallery embeddings
     print("Building Flat index...", flush=True)
     flat_index = build_flat_index(gallery_embeddings)
 
@@ -119,6 +223,17 @@ def evaluate():
     flat_latencies = []
     hnsw_latencies = []
 
+    # Store Top-1 predicted categories
+    flat_predictions = []
+    hnsw_predictions = []
+
+    # Warm up both indexes before measuring latency
+    warmup_query = test_embeddings[0].reshape(1, -1)
+
+    flat_index.search(warmup_query, k)
+    hnsw_index.search(warmup_query, k)
+
+    # Evaluate every test product
     for i, embedding in enumerate(test_embeddings):
 
         query = embedding.reshape(1, -1)
@@ -145,6 +260,7 @@ def evaluate():
             (time.perf_counter() - start) * 1000
         )
 
+        # Get valid retrieved vector IDs
         flat_ids = [
             int(idx)
             for idx in flat_indices[0]
@@ -157,6 +273,18 @@ def evaluate():
             if idx >= 0
         ]
 
+        # Get Top-1 predicted categories
+        flat_predictions.append(
+            gallery_categories[flat_ids[0]]
+            if flat_ids else "No Result"
+        )
+
+        hnsw_predictions.append(
+            gallery_categories[hnsw_ids[0]]
+            if hnsw_ids else "No Result"
+        )
+
+        # Count retrieved products matching the query category
         flat_relevant = sum(
             gallery_categories[idx] == query_category
             for idx in flat_ids
@@ -167,6 +295,7 @@ def evaluate():
             for idx in hnsw_ids
         )
 
+        # Calculate Flat precision and recall
         flat_precision.append(
             precision_at_k(flat_relevant, k)
         )
@@ -175,6 +304,7 @@ def evaluate():
             recall_at_k(flat_relevant, total_relevant)
         )
 
+        # Calculate HNSW precision and recall
         hnsw_precision.append(
             precision_at_k(hnsw_relevant, k)
         )
@@ -183,23 +313,49 @@ def evaluate():
             recall_at_k(hnsw_relevant, total_relevant)
         )
 
+        # Compare approximate HNSW results with exact Flat results
         ann_recall.append(
             hnsw_recall_at_k(flat_ids, hnsw_ids)
         )
 
-        if (i + 1) % 500 == 0:
+        # Display evaluation progress
+        if (i + 1) % 500 == 0 or i + 1 == len(test_embeddings):
             print(
                 f"Evaluated {i + 1}/{len(test_embeddings)} queries",
                 flush=True
             )
 
+    # Calculate Top-1 category accuracy
+    flat_accuracy = accuracy_score(
+        test_categories,
+        flat_predictions
+    )
+
+    hnsw_accuracy = accuracy_score(
+        test_categories,
+        hnsw_predictions
+    )
+
+    # Calculate latency metrics
+    flat_avg = np.mean(flat_latencies)
+    hnsw_avg = np.mean(hnsw_latencies)
+
+    flat_p95 = np.percentile(flat_latencies, 95)
+    hnsw_p95 = np.percentile(hnsw_latencies, 95)
+
+    speedup = flat_avg / hnsw_avg
+
+    # Display evaluation results
     print("\n========== EVALUATION RESULTS ==========")
+    print("Model:", model_name)
 
     print("\nFlat Index")
+    print(f"Top-1 Accuracy: {flat_accuracy * 100:.2f}%")
     print(f"Precision@{k}: {np.mean(flat_precision):.4f}")
     print(f"Recall@{k}: {np.mean(flat_recall):.4f}")
 
     print("\nHNSW Index")
+    print(f"Top-1 Accuracy: {hnsw_accuracy * 100:.2f}%")
     print(f"Precision@{k}: {np.mean(hnsw_precision):.4f}")
     print(f"Recall@{k}: {np.mean(hnsw_recall):.4f}")
 
@@ -208,18 +364,59 @@ def evaluate():
 
     print("\n========== SEARCH LATENCY ==========")
 
-    print(
-        f"Flat Average Latency: "
-        f"{np.mean(flat_latencies):.4f} ms"
+    print(f"Flat Average Latency: {flat_avg:.4f} ms")
+    print(f"Flat P95 Latency: {flat_p95:.4f} ms")
+
+    print(f"HNSW Average Latency: {hnsw_avg:.4f} ms")
+    print(f"HNSW P95 Latency: {hnsw_p95:.4f} ms")
+
+    print(f"HNSW Speedup: {speedup:.2f}x")
+
+    # Use consistent labels for both confusion matrices
+    labels = sorted(set(categories.values()))
+
+    if "No Result" in flat_predictions or "No Result" in hnsw_predictions:
+        labels.append("No Result")
+
+    # Create model-specific evaluation output directory
+    output_dir = BASE_DIR / "benchmark" / model_name / "evaluation"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Save Flat confusion matrix
+    save_confusion_matrix(
+        test_categories,
+        flat_predictions,
+        labels,
+        output_dir,
+        "flat"
     )
 
-    print(
-        f"HNSW Average Latency: "
-        f"{np.mean(hnsw_latencies):.4f} ms"
+    # Save HNSW confusion matrix
+    save_confusion_matrix(
+        test_categories,
+        hnsw_predictions,
+        labels,
+        output_dir,
+        "hnsw"
     )
+
+    print("\n========== CONFUSION MATRICES ==========")
+    print("Matrix dimensions:", len(labels), "x", len(labels))
+    print("Confusion matrices saved to:", output_dir)
 
     print("\nEvaluation completed successfully.")
 
 
 if __name__ == "__main__":
-    evaluate()
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--model",
+        choices=["resnet50", "clip"],
+        default="resnet50"
+    )
+
+    args = parser.parse_args()
+
+    evaluate(args.model)

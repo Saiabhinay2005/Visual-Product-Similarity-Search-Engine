@@ -18,7 +18,7 @@ from feature_extraction.feature_extractor import FeatureExtractor
 from feature_extraction.normalize_embeddings import l2_normalize
 from indexing.index_manager import load_index
 from feature_extraction.embeddings import resolve_image_path
-
+from retrieval.text_search import filter_products
 
 # Extract color histogram from central region
 def extract_color(image):
@@ -119,8 +119,8 @@ class SimilaritySearch:
 
         # Apply L2 normalization
         return l2_normalize(embedding)
-
-    def search(self, image: Image.Image, top_k=TOP_K, mode="hnsw"):
+    def search(self, image: Image.Image, top_k=TOP_K, mode="hnsw",
+           category=None, color=None, gender=None):
 
         # Validate search parameters
         if mode not in self.indexes:
@@ -128,6 +128,17 @@ class SimilaritySearch:
 
         if type(top_k) is not int or top_k <= 0:
             raise ValueError("Top-K must be a positive integer.")
+        allowed_ids = None
+
+        if category or color or gender:
+            allowed_ids = set(
+                filter_products(
+                    self.metadata, category, color, gender
+                ).index
+            )
+
+            if not allowed_ids:
+                return []
 
         # Generate query embedding
         query = self.extract_query_embedding(image)
@@ -147,7 +158,9 @@ class SimilaritySearch:
         if self.image_dir is not None:
             candidate_k = min(max(20, top_k), index.ntotal)
             query_color = extract_color(image)
-
+        # Search the full catalogue when metadata filters are selected
+        if allowed_ids is not None:
+            candidate_k = index.ntotal
         # Perform cosine similarity search
         scores, indices = index.search(query, candidate_k)
 
@@ -165,6 +178,9 @@ class SimilaritySearch:
 
             # Get actual product ID
             product_id = self.product_mapping[str(vector_id)]
+            # Skip products that do not match selected filters
+            if allowed_ids is not None and product_id not in allowed_ids:
+                continue
 
             # Get product details
             product = self.metadata.loc[product_id]

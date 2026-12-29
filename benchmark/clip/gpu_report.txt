@@ -1,0 +1,58 @@
+CLIP GPU PERFORMANCE REPORT
+
+MODEL CONFIGURATION
+Model: CLIP ViT-B/32
+GPU: NVIDIA Tesla T4
+Architecture: Turing
+CUDA cores: 2560
+Tensor cores: 320
+Precision: FP32
+Batch size: 64
+DataLoader workers: 0
+Mixed precision: Disabled
+
+EMBEDDING EXTRACTION
+Total images: 44434
+Total batches: 695
+Embedding dimension: 512
+Embedding shape: (44434, 512)
+Data type: float32
+Normalization: L2
+
+ORIGINAL EXTRACTION PERFORMANCE
+Extraction time: 1125.37 seconds
+Throughput: 39.5 images/second
+Invalid embeddings: 0
+Zero norm embeddings: 0
+
+FULL GPU MONITORING BENCHMARK
+Total samples: 6014
+Monitoring interval: 200 ms
+Monitoring duration: 20.78 minutes
+
+GPU UTILIZATION
+Average utilization: 10.56%
+Peak utilization: 100%
+
+GPU MEMORY
+Total memory: 15360 MiB
+Average memory: 1136.1 MiB
+Peak memory: 1145 MiB
+Peak memory: 1.12 GiB
+Peak memory usage: 7.45%
+
+POWER CONSUMPTION
+Configured power limit: 70 W
+Average power: 41.57 W
+Reported peak power: 129.95 W
+
+TEMPERATURE
+Average temperature: 69.83 C
+Maximum temperature: 82 C
+
+OBSERVATIONS
+GPU monitoring includes initialization and idle periods.
+GPU memory peak is based on periodic sampling.
+Reported peak power exceeds the configured limit
+and remains unverified.
+Original extraction and GPU monitoring were separate runs.
