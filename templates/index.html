@@ -7,159 +7,691 @@
     <title>Visual Product Similarity Search</title>
 
     <link rel="stylesheet"
-          href="{{ url_for('static', path='/style.css') }}">
+      href="{{ url_for('static', path='/style.css') }}?v=2">
+
+<script src="{{ url_for('static', path='/script.js') }}?v=2"
+        defer></script>
 </head>
 
 <body>
 
-    <header>
-        <h1>Visual Product Similarity Search</h1>
-        <p>Discover visually similar products using an image</p>
+    <!-- Navigation bar -->
+    <header class="navbar">
+
+        <a href="/" class="brand">
+            Visual Product Similarity Search
+        </a>
+
+        <nav class="navigation">
+            <button type="button" class="nav-link active"
+                    data-page="search-page">
+                Search
+            </button>
+
+            <button type="button" class="nav-link"
+                    data-page="comparison-page">
+                Model Comparison
+            </button>
+
+            <button type="button" class="nav-link"
+                    data-page="about-page">
+                About
+            </button>
+        </nav>
+
     </header>
 
-    <main class="container">
+    <!-- Search page -->
+    <main id="search-page" class="page">
 
-        <section class="search-panel">
+        <form id="search-form" class="app-layout"
+              enctype="multipart/form-data">
 
-            <h2>Search by Image</h2>
-            <p class="subtitle">Upload a product image or provide an image URL.</p>
+            <!-- Search settings sidebar -->
+            <aside class="sidebar">
 
-            <form action="/search" method="post"
-                  enctype="multipart/form-data">
+                <h2>Search Options</h2>
 
                 <div class="form-group">
-                    <label for="file">Upload Image</label>
 
-                    <input type="file" id="file" name="file"
-                           accept="image/jpeg,image/png,image/webp">
+                    <label>Search Mode</label>
 
-                    <small>JPEG, PNG, WEBP · Maximum 10 MB</small>
+                    <label class="radio-option">
+                        <input type="radio" name="search_type"
+                               value="image" checked>
+                        Image
+                    </label>
+
+                    <label class="radio-option">
+                        <input type="radio" name="search_type"
+                               value="text">
+                        Text
+                    </label>
+
+                    <label class="radio-option">
+                        <input type="radio" name="search_type"
+                               value="combined">
+                        Image + Text
+                    </label>
+
                 </div>
 
-                <div class="separator">OR</div>
-
                 <div class="form-group">
-                    <label for="image_url">Image URL</label>
 
-                    <input type="url" id="image_url" name="image_url"
-                           placeholder="https://example.com/product.jpg">
-                </div>
+                    <label for="model">Feature Model</label>
 
-                <div class="form-group">
-                    <label for="mode">Search Method</label>
-
-                    <select id="mode" name="mode">
-                        <option value="hnsw"
-                            {% if mode == "hnsw" %}selected{% endif %}>
-                            HNSW — Approximate Search
+                    <select id="model" name="model">
+                        <option value="resnet50">
+                            ResNet50 (2048-d)
                         </option>
 
-                        <option value="flat"
-                            {% if mode == "flat" %}selected{% endif %}>
-                            Flat — Exact Search
+                        <option value="clip">
+                            CLIP (512-d)
                         </option>
                     </select>
-                </div>
 
-                <button type="submit">Search Similar Products</button>
-
-            </form>
-
-            {% if error %}
-                <div class="error-message" role="alert">
-                    {{ error }}
-                </div>
-            {% endif %}
-
-        </section>
-
-        {% if query_image %}
-
-        <section class="query-panel">
-
-            <img src="{{ query_image }}" alt="Query image"
-                 class="query-image">
-
-            <div class="query-details">
-                <h2>Query Image</h2>
-
-                <div class="search-info">
-
-                    <div>
-                        <span>Search Method</span>
-                        <strong>{{ mode | upper }}</strong>
-                    </div>
-
-                    <div>
-                        <span>Response Time</span>
-                        <strong>{{ response_seconds }} seconds</strong>
-                    </div>
-
-                    <div>
-                        <span>Results Found</span>
-                        <strong>{{ results | length }}</strong>
-                    </div>
+                    <small id="model-hint"></small>
 
                 </div>
-            </div>
 
-        </section>
+                <div class="form-group" id="index-options">
 
-        {% endif %}
+                    <label>Search Index</label>
 
-        {% if results %}
+                    <label class="radio-option">
+                        <input type="radio" name="mode"
+                               value="hnsw" checked>
+                        HNSW
+                    </label>
 
-        <section class="results-section">
+                    <label class="radio-option">
+                        <input type="radio" name="mode"
+                               value="flat">
+                        Flat
+                    </label>
 
-            <h2>Top {{ results | length }} Similar Products</h2>
+                </div>
 
-            <div class="results-grid">
+                <div class="sidebar-divider"></div>
 
-                {% for product in results %}
+                <!-- Metadata filters -->
+                <h2>Filters</h2>
 
-                <article class="product-card">
+                <div class="form-group">
 
-                    <span class="rank">#{{ loop.index }}</span>
+                    <label for="category">Category</label>
 
-                    <img src="{{ product.image_url }}"
-                         alt="{{ product.product_name }}"
-                         class="product-image"
-                         loading="lazy">
+                    <select id="category" name="category">
+                        <option value="">All Categories</option>
 
-                    <div class="product-details">
+                        {% for item in categories %}
+                        <option value="{{ item }}">
+                            {{ item }}
+                        </option>
+                        {% endfor %}
+                    </select>
 
-                        <h3>{{ product.product_name }}</h3>
+                </div>
 
-                        <p class="category">{{ product.category }}</p>
+                <div class="form-group">
 
-                        <div class="similarity">
-                            <span>Similarity Score</span>
+                    <label for="color">Color</label>
+
+                    <select id="color" name="color">
+                        <option value="">All Colors</option>
+
+                        {% for item in colors %}
+                        <option value="{{ item }}">
+                            {{ item | title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label for="gender">Gender</label>
+
+                    <select id="gender" name="gender">
+                        <option value="">All Genders</option>
+
+                        {% for item in genders %}
+                        <option value="{{ item }}">
+                            {{ item | title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                </div>
+
+                <button type="submit" id="search-button"
+                        class="primary-button">
+                    Search Similar Products
+                </button>
+
+                <button type="button" id="reset-button"
+                        class="secondary-button">
+                    Reset
+                </button>
+
+            </aside>
+
+            <!-- Main search content -->
+            <section class="main-content">
+
+                <div class="page-heading">
+
+                    <h1>
+                        Find <span>Similar Products</span>
+                    </h1>
+
+                    <p>
+                        Discover visually similar products using
+                        image and text-based AI search.
+                    </p>
+
+                </div>
+
+                <!-- Search input panel -->
+                <section class="search-panel">
+
+                    <div class="input-tabs">
+
+                        <button type="button"
+                                class="input-tab active"
+                                data-input="upload-panel">
+                            Upload Image
+                        </button>
+
+                        <button type="button"
+                                class="input-tab"
+                                data-input="url-panel">
+                            Image URL
+                        </button>
+
+                        <button type="button"
+                                class="input-tab"
+                                data-input="text-panel">
+                            Text Query
+                        </button>
+
+                    </div>
+
+                    <!-- Image upload -->
+                    <div id="upload-panel" class="input-panel">
+
+                        <label for="file" id="drop-zone"
+                               class="drop-zone">
+
+                            <span class="upload-icon"
+                                  aria-hidden="true">
+                                &#8679;
+                            </span>
+
                             <strong>
-                                {{ "%.4f" | format(product.similarity_score) }}
+                                Drag and drop your image here
                             </strong>
+
+                            <span>or click to browse</span>
+
+                            <small>
+                                JPEG, PNG, WEBP | Maximum 10 MB
+                            </small>
+
+                        </label>
+
+                        <input type="file" id="file" name="file"
+                               accept="image/jpeg,image/png,image/webp"
+                               hidden>
+
+                        <p id="file-name"></p>
+
+                    </div>
+
+                    <!-- Image URL input -->
+                    <div id="url-panel" class="input-panel" hidden>
+
+                        <label for="image_url">
+                            Product Image URL
+                        </label>
+
+                        <input type="url"
+                               id="image_url"
+                               name="image_url"
+                               placeholder="https://example.com/product.jpg">
+
+                        <small>
+                            Enter a direct URL to a product image.
+                        </small>
+
+                    </div>
+
+                    <!-- Text query -->
+                    <div id="text-panel" class="input-panel" hidden>
+
+                        <label for="text">Text Query</label>
+
+                        <textarea id="text"
+                                  name="text"
+                                  rows="3"
+                                  placeholder="Example: Black sports shoes for men"></textarea>
+
+                        <small>
+                            Describe the product you want to find.
+                        </small>
+
+                    </div>
+
+                    <!-- Query image preview -->
+                    <div id="preview-panel"
+                         class="preview-panel" hidden>
+
+                        <div id="preview-container"
+                             class="preview-container">
+
+                            <img id="query-preview"
+                                 alt="Query image">
+
+                            <div id="detection-overlay"></div>
+
                         </div>
 
+                        <button type="button"
+                                id="remove-image"
+                                class="secondary-button">
+                            Remove Image
+                        </button>
+
                     </div>
 
-                </article>
+                    <!-- Multiple-object search -->
+                    <div id="object-search-options"
+                         class="object-search-options">
 
-                {% endfor %}
+                        <button type="button"
+                                id="detect-button"
+                                class="secondary-button">
+                            Detect &amp; Search All Objects
+                        </button>
+
+                        <small>
+                            Detect individual products and retrieve
+                            up to five similar products for each.
+                        </small>
+
+                    </div>
+
+                </section>
+
+                <!-- Loading and error messages -->
+                <div id="loading-message"
+                     class="loading-message"
+                     role="status"
+                     aria-live="polite"
+                     hidden>
+
+                    <span class="spinner"></span>
+
+                    <span id="loading-text">
+                        Searching similar products...
+                    </span>
+
+                </div>
+
+                <div id="error-message"
+                     class="error-message"
+                     role="alert"
+                     hidden></div>
+
+                <!-- Search summary -->
+                <section id="search-summary"
+                         class="search-summary"
+                         hidden></section>
+
+                <!-- Detected object previews -->
+                <section id="detected-section"
+                         class="detected-section"
+                         hidden>
+
+                    <h2>Detected Products</h2>
+
+                    <div id="detected-objects"
+                         class="detected-grid"></div>
+
+                </section>
+
+                <!-- Local results -->
+                <section id="local-section"
+                         class="results-section"
+                         hidden>
+
+                    <div class="section-heading">
+
+                        <h2>Similar Products</h2>
+
+                        <span id="result-count"></span>
+
+                    </div>
+
+                    <div id="local-results"></div>
+
+                </section>
+
+                <!-- External search -->
+                <section id="online-search-panel"
+                         class="online-search-panel"
+                         hidden>
+
+                    <h2>Explore More Products</h2>
+
+                    <p>
+                        Find similar products from online stores.
+                    </p>
+
+                    <small>
+                        Online search sends your query image or text
+                        to an external search provider.
+                    </small>
+
+                    <button type="button"
+                            id="online-button"
+                            class="primary-button">
+                        Search Online Products
+                    </button>
+
+                </section>
+
+                <!-- Online results -->
+                <section id="online-section"
+                         class="results-section"
+                         hidden>
+
+                    <h2>Online Products</h2>
+
+                    <div id="online-results"></div>
+
+                </section>
+
+            </section>
+
+        </form>
+
+    </main>
+
+    <!-- Model comparison page -->
+    <main id="comparison-page"
+          class="page information-page"
+          hidden>
+
+        <div class="page-heading">
+
+            <h1>Model <span>Comparison</span></h1>
+
+            <p>
+                Compare retrieval quality and search performance
+                across models and indexes.
+            </p>
+
+        </div>
+
+        <section class="information-card">
+
+            <h2>Evaluation Results</h2>
+
+            <div class="table-container">
+
+                <table class="comparison-table">
+
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th>ResNet50 Flat</th>
+                            <th>ResNet50 HNSW</th>
+                            <th>CLIP Flat</th>
+                            <th>CLIP HNSW</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        <tr>
+                            <td>Embedding Dimensions</td>
+                            <td>2048</td>
+                            <td>2048</td>
+                            <td>512</td>
+                            <td>512</td>
+                        </tr>
+
+                        <tr>
+                            <td>Top-1 Accuracy</td>
+                            <td>85.36%</td>
+                            <td>85.32%</td>
+                            <td>87.15%</td>
+                            <td>87.15%</td>
+                        </tr>
+
+                        <tr>
+                            <td>Precision@5</td>
+                            <td>80.93%</td>
+                            <td>80.91%</td>
+                            <td>83.05%</td>
+                            <td>83.06%</td>
+                        </tr>
+
+                        <tr>
+                            <td>Recall@5</td>
+                            <td>1.04%</td>
+                            <td>1.04%</td>
+                            <td>1.06%</td>
+                            <td>1.06%</td>
+                        </tr>
+
+                        <tr>
+                            <td>ANN Recall@5</td>
+                            <td>Exact baseline</td>
+                            <td>99.75%</td>
+                            <td>Exact baseline</td>
+                            <td>99.68%</td>
+                        </tr>
+
+                        <tr>
+                            <td>Average Search Time</td>
+                            <td>20.9239 ms</td>
+                            <td>0.5920 ms</td>
+                            <td>1.8052 ms</td>
+                            <td>0.2431 ms</td>
+                        </tr>
+
+                        <tr>
+                            <td>P95 Search Time</td>
+                            <td>24.0484 ms</td>
+                            <td>0.7848 ms</td>
+                            <td>2.0837 ms</td>
+                            <td>0.3233 ms</td>
+                        </tr>
+
+                        <tr>
+                            <td>Full Catalogue Index Size</td>
+                            <td>347.14 MiB</td>
+                            <td>358.68 MiB</td>
+                            <td>86.79 MiB</td>
+                            <td>98.32 MiB</td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p class="metric-note">
+                Evaluated using 8,888 test images and 35,546
+                gallery products. Relevance is based on product
+                categories. Search latency measures vector
+                retrieval, not total application response time.
+            </p>
+
+        </section>
+
+        <!-- Confusion matrices -->
+        <section class="information-card">
+
+            <h2>Confusion Matrices</h2>
+
+            <div class="matrix-controls">
+
+                <div class="form-group">
+
+                    <label for="matrix-model">Model</label>
+
+                    <select id="matrix-model">
+                        <option value="resnet50">ResNet50</option>
+                        <option value="clip">CLIP</option>
+                    </select>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label for="matrix-index">Index</label>
+
+                    <select id="matrix-index">
+                        <option value="hnsw">HNSW</option>
+                        <option value="flat">Flat</option>
+                    </select>
+
+                </div>
+
+            </div>
+
+            <img id="confusion-matrix"
+                 class="confusion-matrix"
+                 alt="Model confusion matrix"
+                 hidden>
+
+            <p id="matrix-message">
+                Confusion matrix preview will be loaded here.
+            </p>
+
+        </section>
+
+    </main>
+
+    <!-- About page -->
+    <main id="about-page"
+          class="page information-page"
+          hidden>
+
+        <div class="page-heading">
+
+            <h1>About <span>Our Project</span></h1>
+
+            <p>Visual Product Similarity Search Engine</p>
+
+        </div>
+
+        <section class="information-card">
+
+            <h2>Project Overview</h2>
+
+            <p>
+                An AI-powered product retrieval system that finds
+                visually and semantically similar fashion products
+                using image and text queries.
+            </p>
+
+            <div class="statistics-grid">
+
+                <div class="stat-card">
+                    <strong>44,434</strong>
+                    <span>Products</span>
+                </div>
+
+                <div class="stat-card">
+                    <strong>142</strong>
+                    <span>Categories</span>
+                </div>
+
+                <div class="stat-card">
+                    <strong>2</strong>
+                    <span>Feature Models</span>
+                </div>
+
+                <div class="stat-card">
+                    <strong>5</strong>
+                    <span>Results per Query</span>
+                </div>
 
             </div>
 
         </section>
 
-        {% elif query_image %}
+        <section class="information-card">
 
-            <p class="no-results">No similar products found.</p>
+            <h2>System Workflow</h2>
 
-        {% endif %}
+            <div class="workflow">
+
+                <div>Image / Text Input</div>
+                <span>&darr;</span>
+
+                <div>Input Validation and Preprocessing</div>
+                <span>&darr;</span>
+
+                <div>ResNet50 / CLIP Feature Extraction</div>
+                <span>&darr;</span>
+
+                <div>L2 Normalization</div>
+                <span>&darr;</span>
+
+                <div>FAISS Flat / HNSW Search</div>
+                <span>&darr;</span>
+
+                <div>Filtering and Ranking</div>
+                <span>&darr;</span>
+
+                <div>Top-5 Similar Products</div>
+
+            </div>
+
+            <p>
+                Keyword-based text search uses product metadata
+                instead of image embeddings. Multiple-object search
+                uses Grounding DINO and CLIP before individual
+                product retrieval.
+            </p>
+
+        </section>
+
+        <section class="information-card">
+
+            <h2>Technologies Used</h2>
+
+            <div class="technology-grid">
+
+                <span>Python</span>
+                <span>PyTorch</span>
+                <span>ResNet50</span>
+                <span>CLIP</span>
+                <span>Grounding DINO</span>
+                <span>FAISS</span>
+                <span>FastAPI</span>
+                <span>HTML</span>
+                <span>CSS</span>
+                <span>JavaScript</span>
+                <span>Jinja2</span>
+                <span>SerpAPI</span>
+
+            </div>
+
+        </section>
 
     </main>
 
     <footer>
         <p>Visual Product Similarity Search Engine</p>
-        <small>Powered by ResNet50 and FAISS</small>
+        <small>Powered by ResNet50, CLIP and FAISS</small>
     </footer>
 
 </body>

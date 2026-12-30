@@ -41,3 +41,20 @@ CLIP_EMBEDDINGS_PATH = CLIP_DIR / "embeddings.npy"
 CLIP_PRODUCT_MAPPING_PATH = CLIP_DIR / "product_mapping.json"
 CLIP_HNSW_INDEX_PATH = CLIP_DIR / "hnsw_index.faiss"
 CLIP_FLAT_INDEX_PATH = CLIP_DIR / "flat_index.faiss"
+# Object detection settings
+DETECTION_MODEL = "IDEA-Research/grounding-dino-tiny"
+
+DETECTION_THRESHOLD = 0.25
+DETECTION_TEXT_THRESHOLD = 0.25
+DETECTION_NMS_THRESHOLD = 0.40
+
+DETECTION_MAX_AREA_RATIO = 0.60
+DETECTION_LABEL_BONUS = 0.03
+DETECTION_CONTAINMENT_THRESHOLD = 0.90
+
+DETECTION_CATEGORIES = [
+    "shirt", "t-shirt", "jeans", "trousers",
+    "shorts", "shoes", "belt", "wristwatch",
+    "handbag", "sunglasses", "dress", "jacket",
+    "skirt"
+]
