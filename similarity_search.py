@@ -65,6 +65,7 @@ class SimilaritySearch:
 
         if not self.metadata.index.is_unique:
             raise ValueError("Duplicate product_id values found")
+        
 
         # Load product mapping
         with open(PRODUCT_MAPPING_PATH, "r", encoding="utf-8") as file:
@@ -120,6 +121,7 @@ class SimilaritySearch:
         # Apply L2 normalization
         return l2_normalize(embedding)
 
+    
     def search(self, image: Image.Image, top_k=TOP_K, mode="hnsw"):
 
         # Validate search parameters
@@ -166,13 +168,13 @@ class SimilaritySearch:
             # Get actual product ID
             product_id = self.product_mapping[str(vector_id)]
 
-            # Get product details
+            # Get product details from metadata
             product = self.metadata.loc[product_id]
 
             final_score = similarity_score
 
             # Apply color-based reranking
-            if query_color is not None:
+            if query_color is not None and self.image_dir is not None:
 
                 image_path = resolve_image_path(
                     self.image_dir,
@@ -182,6 +184,7 @@ class SimilaritySearch:
                 try:
                     with Image.open(image_path) as product_image:
                         product_color = extract_color(product_image)
+
                 except OSError:
                     continue
 
@@ -194,19 +197,26 @@ class SimilaritySearch:
                     0.2 * color_score
                 )
 
+            product_name = product["product_name"]
+            category = product["category"]
+
             results.append({
-                "product_id": product_id,
-                "product_name": str(product["product_name"]),
-                "category": str(product["category"]),
+                "product_id": str(product_id),
+                "product_name": str(product_name),
+                "display_name": str(product_name),
+                "category": str(category),
+                "description": "",
                 "image_path": str(product["image_path"]),
                 "cosine_similarity": similarity_score,
                 "similarity_score": final_score
             })
-
         # Sort products by combined similarity
         results.sort(
             key=lambda product: product["similarity_score"],
-            reverse=True)
+            reverse=True
+        )
+
+        # Remove duplicate product names
         unique_results = []
         seen_names = set()
 
@@ -216,4 +226,5 @@ class SimilaritySearch:
             if name not in seen_names:
                 unique_results.append(product)
                 seen_names.add(name)
+
         return unique_results[:top_k]

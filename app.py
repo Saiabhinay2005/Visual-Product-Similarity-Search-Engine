@@ -1,4 +1,4 @@
-
+from auth.routes import router as auth_router
 import base64
 import time
 from io import BytesIO
@@ -17,6 +17,7 @@ from similarity_search import SimilaritySearch
 from embeddings import resolve_image_dir, resolve_image_path
 from preprocess import prepare_image
 
+from fastapi.middleware.cors import CORSMiddleware
 
 # Load model, indexes and image directory
 @asynccontextmanager
@@ -32,6 +33,15 @@ app = FastAPI(
     title="Visual Product Similarity Search Engine",
     lifespan=lifespan
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(auth_router)
 
 app.mount(
     "/static",
