@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import {
     Eye, EyeOff, ScanSearch, ArrowRight, Sparkles,
     LoaderCircle, AlertCircle, Check, X, ShieldCheck,
-    Search, LockKeyhole, Zap
+    Search, Zap
 } from "lucide-react";
 import api from "../api/axios";
 
@@ -57,7 +57,6 @@ function Login() {
             }
 
             showNotification("success", `Welcome back, ${user.full_name || "User"}!`);
-
             setTimeout(() => navigate("/"), 900);
         } catch (err) {
             console.error("Login error:", err);
@@ -92,15 +91,23 @@ function Login() {
                             ? "bg-emerald-50 text-emerald-600"
                             : "bg-red-50 text-red-600"
                             }`}>
-                            {toast.type === "success" ? <Check size={20} /> : <AlertCircle size={20} />}
+                            {toast.type === "success"
+                                ? <Check size={20} />
+                                : <AlertCircle size={20} />}
                         </div>
+
                         <div className="flex-1">
                             <p className="text-sm font-bold text-slate-900">
                                 {toast.type === "success" ? "Success" : "Login failed"}
                             </p>
                             <p className="text-sm text-slate-500 mt-1">{toast.message}</p>
                         </div>
-                        <button type="button" onClick={() => setToast(null)} aria-label="Close notification">
+
+                        <button
+                            type="button"
+                            onClick={() => setToast(null)}
+                            aria-label="Close notification"
+                        >
                             <X size={18} className="text-slate-400 hover:text-slate-700" />
                         </button>
                     </div>
@@ -108,13 +115,15 @@ function Login() {
             )}
 
             {/* Left visual section */}
-            <section className="hidden lg:flex lg:w-[52%] relative overflow-hidden bg-[#111323] text-white flex-col justify-between p-12 xl:p-16">
+            <section className="hidden lg:flex lg:w-[52%] relative overflow-hidden bg-[#111323] text-white flex-col justify-between px-12 py-10 xl:px-16 xl:py-12">
 
                 <div className="absolute -top-40 -left-32 w-[500px] h-[500px] rounded-full bg-violet-600/25 blur-[120px] animate-pulse" />
                 <div className="absolute -bottom-40 -right-20 w-[500px] h-[500px] rounded-full bg-indigo-500/20 blur-[130px]" />
                 <div className="absolute top-[38%] right-[10%] w-40 h-40 rounded-full border border-white/5" />
 
                 <div className="relative z-10">
+
+                    {/* Logo */}
                     <Link to="/login" className="inline-flex items-center gap-3 group">
                         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-950/40 group-hover:rotate-6 transition duration-300">
                             <ScanSearch size={25} />
@@ -122,13 +131,15 @@ function Login() {
                         <span className="text-2xl font-extrabold tracking-tight">VisualFind</span>
                     </Link>
 
-                    <div className="mt-20 xl:mt-24 max-w-xl">
+                    {/* Main content */}
+                    <div className="mt-12 xl:mt-14 max-w-xl">
+
                         <div className="inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-300/10 px-4 py-2 text-xs font-semibold tracking-wide text-violet-200">
                             <Sparkles size={14} />
                             INTELLIGENT VISUAL DISCOVERY
                         </div>
 
-                        <h1 className="mt-7 text-5xl xl:text-6xl font-bold tracking-tight leading-[1.12]">
+                        <h1 className="mt-6 text-5xl xl:text-6xl font-bold tracking-tight leading-[1.12]">
                             See it.
                             <br />
                             <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-300 via-indigo-300 to-sky-300">
@@ -136,18 +147,22 @@ function Login() {
                             </span>
                         </h1>
 
-                        <p className="mt-6 max-w-md text-base xl:text-lg leading-relaxed text-slate-400">
+                        <p className="mt-5 max-w-md text-base xl:text-lg leading-relaxed text-slate-400">
                             Your inspiration deserves more than a keyword.
                             Discover products through the power of visual AI.
                         </p>
 
                         {/* Visual showcase */}
-                        <div className="mt-12 max-w-[510px] rounded-3xl border border-white/10 bg-white/[0.06] backdrop-blur-xl p-4 shadow-2xl">
-                            <div className="flex justify-between items-center px-2 pb-4">
+                        <div className="mt-8 max-w-[510px] rounded-3xl border border-white/10 bg-white/[0.06] backdrop-blur-xl p-4 shadow-2xl">
+
+                            <div className="flex justify-between items-center px-2 pb-3">
                                 <div>
                                     <p className="font-semibold text-sm">Explore by inspiration</p>
-                                    <p className="text-xs text-slate-400 mt-1">A smarter way to discover</p>
+                                    <p className="text-xs text-slate-400 mt-1">
+                                        A smarter way to discover
+                                    </p>
                                 </div>
+
                                 <div className="w-10 h-10 rounded-xl bg-violet-500/15 text-violet-200 flex items-center justify-center">
                                     <Search size={19} />
                                 </div>
@@ -161,6 +176,7 @@ function Login() {
                                         className="w-full h-full object-cover"
                                     />
                                 </div>
+
                                 <div className="col-span-2 flex flex-col gap-3">
                                     <div className="h-[90px] rounded-2xl overflow-hidden vf-auth-visual">
                                         <img
@@ -169,6 +185,7 @@ function Login() {
                                             className="w-full h-full object-cover"
                                         />
                                     </div>
+
                                     <div className="h-[90px] rounded-2xl overflow-hidden vf-auth-visual">
                                         <img
                                             src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=500"
@@ -179,8 +196,10 @@ function Login() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between px-2 pt-4">
-                                <span className="text-xs text-slate-400">Discover products that match your style</span>
+                            <div className="flex items-center justify-between px-2 pt-3">
+                                <span className="text-xs text-slate-400">
+                                    Discover products that match your style
+                                </span>
                                 <span className="flex items-center gap-1 text-xs text-violet-300">
                                     <Zap size={13} /> AI powered
                                 </span>
@@ -189,7 +208,8 @@ function Login() {
                     </div>
                 </div>
 
-                <div className="relative z-10 flex items-center justify-between text-xs text-slate-500">
+                {/* Footer: additional top breathing space */}
+                <div className="relative z-10 flex items-center justify-between text-xs text-slate-500 pt-8 mt-8">
                     <span>© 2026 VisualFind</span>
                     <span>Discover beyond the ordinary.</span>
                 </div>
@@ -231,6 +251,7 @@ function Login() {
                             <label htmlFor="login-email" className="block text-sm font-semibold text-slate-700 mb-2">
                                 Email address
                             </label>
+
                             <input
                                 id="login-email"
                                 type="email"
@@ -249,6 +270,7 @@ function Login() {
                                 <label htmlFor="login-password" className="text-sm font-semibold text-slate-700">
                                     Password
                                 </label>
+
                                 <Link to="/forgot-password" className="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
                                     Forgot password?
                                 </Link>
@@ -266,6 +288,7 @@ function Login() {
                                     required
                                     className="w-full h-14 px-4 pr-12 rounded-xl border border-slate-200 bg-white/90 text-slate-900 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
                                 />
+
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
@@ -300,8 +323,11 @@ function Login() {
                         <div className="absolute inset-0 flex items-center">
                             <div className="w-full border-t border-slate-200" />
                         </div>
+
                         <div className="relative flex justify-center">
-                            <span className="bg-[#f8f9ff] px-4 text-xs text-slate-400">NEW TO VISUALFIND?</span>
+                            <span className="bg-[#f8f9ff] px-4 text-xs text-slate-400">
+                                NEW TO VISUALFIND?
+                            </span>
                         </div>
                     </div>
 
