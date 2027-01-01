@@ -48,7 +48,6 @@ DETECTION_THRESHOLD = 0.25
 DETECTION_TEXT_THRESHOLD = 0.25
 DETECTION_NMS_THRESHOLD = 0.40
 
-DETECTION_MAX_AREA_RATIO = 0.60
 DETECTION_LABEL_BONUS = 0.03
 DETECTION_CONTAINMENT_THRESHOLD = 0.90
 
@@ -56,5 +55,48 @@ DETECTION_CATEGORIES = [
     "shirt", "t-shirt", "jeans", "trousers",
     "shorts", "shoes", "belt", "wristwatch",
     "handbag", "sunglasses", "dress", "jacket",
-    "skirt"
+    "skirt", "hat"
 ]
+# Category-specific detection confidence thresholds
+DETECTION_CATEGORY_THRESHOLDS = {
+    "sunglasses": 0.40
+}
+# Map detected objects to dataset categories
+DETECTION_CATEGORY_MAP = {
+    "shirt": ["Shirts"],
+
+    "t-shirt": ["Tshirts", "Lounge Tshirts"],
+
+    "jeans": ["Jeans", "Jeggings"],
+
+    "trousers": ["Trousers"],
+
+    "shorts": ["Shorts", "Lounge Shorts"],
+
+   "shoes": [
+    "Casual Shoes",
+    "Formal Shoes",
+    "Sports Shoes"
+],
+
+    "belt": ["Belts"],
+
+    "wristwatch": ["Watches"],
+
+    "handbag": ["Handbags", "Clutches"],
+
+    "sunglasses": ["Sunglasses"],
+
+    "dress": ["Dresses"],
+
+    "jacket": [
+        "Jackets",
+        "Blazers",
+        "Nehru Jackets",
+        "Rain Jacket"
+    ],
+
+    "skirt": ["Skirts"],
+    "hat": ["Hat", "Caps"],
+    "scarf": ["Scarves"]
+}

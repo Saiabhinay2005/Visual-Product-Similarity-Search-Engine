@@ -1,773 +1,607 @@
-// DOM elements and application state
-
-const $ = (id) => document.getElementById(id);
-
+// Application state
+const $ = id => document.getElementById(id);
 const form = $("search-form");
 
 let selectedFile = null;
 let imageInput = "upload";
 let previewURL = null;
-let lastQueries = [];
 let busy = false;
 
+// Create HTML elements safely
+function element(tag, className = "", text = "") {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+}
 
-// Navigation between pages
+function getSearchType() {
+    return form.querySelector('[name="search_type"]:checked').value;
+}
 
+// Page navigation
 document.querySelectorAll(".nav-link").forEach(button => {
-
-    button.addEventListener("click", () => {
-
+    button.onclick = () => {
         document.querySelectorAll(".page").forEach(page => {
             page.hidden = page.id !== button.dataset.page;
         });
-
         document.querySelectorAll(".nav-link").forEach(link => {
             link.classList.toggle("active", link === button);
         });
-
-        if (button.dataset.page === "comparison-page") {
-            loadConfusionMatrix();
-        }
-
+        if (button.dataset.page === "comparison-page") loadConfusionMatrix();
         window.scrollTo(0, 0);
-    });
-
+    };
 });
 
-
-// Search mode and input tabs
-
-function getSearchType() {
-    return form.querySelector(
-        'input[name="search_type"]:checked'
-    ).value;
-}
-
-
+// Search mode management
 function updateSearchMode() {
-
     const type = getSearchType();
+    const online = $("source").value === "online";
 
-    if (type === "combined") {
-        $("model").value = "clip";
-    }
+    if (type === "combined") $("model").value = "clip";
 
-    $("model").disabled = type === "combined" || busy;
+    const keyword = type === "text" && $("model").value === "resnet50";
 
-    $("model-hint").textContent =
-        type === "combined"
-            ? "Combined search requires CLIP."
-            : type === "text" && $("model").value === "resnet50"
-                ? "Uses keyword-based metadata search."
-                : "";
+    $("model-options").hidden = online;
+    $("filter-options").hidden = online;
+    $("online-note").hidden = !online;
+    $("model").disabled = busy || online || type === "combined";
 
-    $("index-options").hidden =
-        type === "text" && $("model").value === "resnet50";
+    $("model-hint").textContent = type === "combined"
+        ? "Combined search requires CLIP."
+        : keyword ? "Uses keyword-based metadata search." : "";
 
-    $("upload-panel").hidden =
-        type === "text" || imageInput !== "upload";
-
-    $("url-panel").hidden =
-        type === "text" || imageInput !== "url";
-
+    $("index-options").hidden = online || keyword;
+    $("upload-panel").hidden = type === "text" || imageInput !== "upload";
+    $("url-panel").hidden = type === "text" || imageInput !== "url";
     $("text-panel").hidden = type === "image";
-
-    $("object-search-options").hidden = type === "text";
-
-    $("preview-panel").hidden =
-        type === "text" ||
+    $("object-search-options").hidden = online || type === "text";
+    $("preview-panel").hidden = type === "text" ||
         !$("query-preview").getAttribute("src");
 
     document.querySelectorAll(".input-tab").forEach(tab => {
-
-        const input = tab.dataset.input;
-
-        tab.classList.toggle(
-            "active",
-            input === "text-panel"
-                ? type !== "image"
-                : type !== "text" &&
-                  input === `${imageInput}-panel`
-        );
-
+        const active = tab.dataset.input === "text-panel"
+            ? type !== "image"
+            : type !== "text" && tab.dataset.input === imageInput + "-panel";
+        tab.classList.toggle("active", active);
     });
-
 }
 
-
-document.querySelectorAll('input[name="search_type"]')
-    .forEach(radio => {
-        radio.addEventListener("change", updateSearchMode);
-    });
-
-
-$("model").addEventListener("change", updateSearchMode);
-
-
-document.querySelectorAll(".input-tab").forEach(tab => {
-
-    tab.addEventListener("click", () => {
-
-        if (busy) return;
-
-        const input = tab.dataset.input;
-
-        if (input === "text-panel") {
-
-            if (getSearchType() !== "combined") {
-                form.querySelector(
-                    'input[name="search_type"][value="text"]'
-                ).checked = true;
-            }
-
-        } else {
-
-            imageInput = input === "upload-panel"
-                ? "upload"
-                : "url";
-
-            if (getSearchType() !== "combined") {
-                form.querySelector(
-                    'input[name="search_type"][value="image"]'
-                ).checked = true;
-            }
-
-            refreshPreview();
-        }
-
+document.querySelectorAll('[name="search_type"]').forEach(radio => {
+    radio.onchange = () => {
+        clearResults();
+        refreshPreview();
         updateSearchMode();
-
-    });
-
+    };
 });
 
+$("source").onchange = updateSearchMode;
+$("model").onchange = updateSearchMode;
+
+// Input tabs
+document.querySelectorAll(".input-tab").forEach(tab => {
+    tab.onclick = () => {
+        if (busy) return;
+
+        const textTab = tab.dataset.input === "text-panel";
+
+        if (!textTab) {
+            imageInput = tab.dataset.input === "upload-panel"
+                ? "upload" : "url";
+        }
+
+        if (getSearchType() !== "combined") {
+            const type = textTab ? "text" : "image";
+            form.querySelector(
+                `[name="search_type"][value="${type}"]`
+            ).checked = true;
+        }
+
+        clearResults();
+        refreshPreview();
+        updateSearchMode();
+    };
+});
+
+// Searchable categories
+const category = $("category");
+
+const categories = Array.from(category.options, option => ({
+    value: option.value,
+    label: option.textContent.trim()
+}));
+
+function filterCategories() {
+    const query = $("category-search").value.trim().toLowerCase();
+    const selected = category.value;
+
+    const matches = categories.filter(option =>
+        option.value && option.label.toLowerCase().includes(query)
+    );
+
+    const visible = categories.filter(option =>
+        !option.value || option.value === selected || matches.includes(option)
+    );
+
+    category.replaceChildren(
+        ...visible.map(option => new Option(option.label, option.value))
+    );
+
+    category.value = selected;
+    $("category-message").textContent =
+        query && !matches.length ? "No matching categories." : "";
+}
+
+$("category-search").oninput = filterCategories;
 
 // Image preview
-
 function clearPreview() {
-
-    if (previewURL) {
-        URL.revokeObjectURL(previewURL);
-        previewURL = null;
-    }
+    if (previewURL) URL.revokeObjectURL(previewURL);
+    previewURL = null;
 
     $("query-preview").removeAttribute("src");
     $("detection-overlay").replaceChildren();
     $("preview-panel").hidden = true;
-
 }
-
-
-function showPreview(source) {
-
-    clearPreview();
-
-    if (!source) return;
-
-    $("query-preview").src = source;
-    $("preview-panel").hidden = false;
-
-}
-
 
 function refreshPreview() {
-
     clearPreview();
 
-    if (imageInput === "upload" && selectedFile) {
+    if (getSearchType() !== "text" &&
+        imageInput === "upload" && selectedFile) {
 
         previewURL = URL.createObjectURL(selectedFile);
-
         $("query-preview").src = previewURL;
         $("preview-panel").hidden = false;
-
-    } else if (imageInput === "url") {
-
-        const url = $("image_url").value.trim();
-
-        if (url) {
-            try {
-                const parsed = new URL(url);
-
-                if (["http:", "https:"].includes(parsed.protocol)) {
-                    showPreview(url);
-                }
-            } catch {
-                // Invalid URLs are handled during search.
-            }
-        }
-
     }
-
 }
 
-
-// Image validation and upload
-
+// Image validation
 function selectImage(file) {
+    if (!file || busy) return;
 
-    if (!file) return;
+    selectedFile = null;
+    $("file-name").textContent = "";
+    clearResults();
+    clearPreview();
 
-    const formats = [
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    ];
-
-    if (!formats.includes(file.type)) {
-        showError("Only JPEG, PNG and WEBP images are supported.");
-        return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        return showError("Only JPEG, PNG and WEBP images are supported.");
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-        showError("Image size must not exceed 10 MB.");
-        return;
+    if (!file.size || file.size > 10 * 1024 * 1024) {
+        return showError("Image must be non-empty and no larger than 10 MB.");
     }
-
-    clearError();
 
     selectedFile = file;
     imageInput = "upload";
-
     $("file-name").textContent = file.name;
 
+    clearError();
     refreshPreview();
-
+    updateSearchMode();
 }
 
+$("file").onchange = event => selectImage(event.target.files[0]);
 
-$("file").addEventListener("change", event => {
-    selectImage(event.target.files[0]);
-});
+$("image_url").onchange = () => {
+    clearResults();
+    refreshPreview();
+};
 
-
-$("image_url").addEventListener("change", () => {
-
-    if (imageInput === "url") {
-        refreshPreview();
-    }
-
-});
-
-
-$("query-preview").addEventListener("error", () => {
+$("query-preview").onerror = () => {
     $("preview-panel").hidden = true;
-});
-
+};
 
 // Drag and drop
-
 const dropZone = $("drop-zone");
 
-dropZone.addEventListener("dragover", event => {
-
+dropZone.ondragover = event => {
     event.preventDefault();
+    if (!busy) dropZone.classList.add("drag-over");
+};
 
-    if (!busy) {
-        dropZone.classList.add("drag-over");
-    }
-
-});
-
-
-dropZone.addEventListener("dragleave", () => {
+dropZone.ondragleave = () => {
     dropZone.classList.remove("drag-over");
-});
+};
 
-
-dropZone.addEventListener("drop", event => {
-
+dropZone.ondrop = event => {
     event.preventDefault();
-
     dropZone.classList.remove("drag-over");
+    selectImage(event.dataTransfer.files[0]);
+};
 
-    if (!busy) {
-        selectImage(event.dataTransfer.files[0]);
-    }
-
-});
-
-
-// Remove image
-
-$("remove-image").addEventListener("click", () => {
-
+$("remove-image").onclick = () => {
     selectedFile = null;
-
     $("file").value = "";
     $("image_url").value = "";
     $("file-name").textContent = "";
 
+    clearResults();
     clearPreview();
-
-});
-
+    clearError();
+};
 
 // Loading and error handling
-
 function showError(message) {
-
     $("error-message").textContent = message;
     $("error-message").hidden = false;
-
 }
-
 
 function clearError() {
-
     $("error-message").textContent = "";
     $("error-message").hidden = true;
-
 }
 
-
 function setLoading(active, message = "") {
-
     busy = active;
-
     $("loading-message").hidden = !active;
     $("loading-text").textContent = message;
 
-    form.querySelectorAll(
-        "input, select, textarea, button"
-    ).forEach(element => {
-        element.disabled = active;
-    });
+    form.querySelectorAll("input, select, textarea, button")
+        .forEach(control => {
+            control.disabled = active;
+        });
 
-    if (!active) {
-        updateSearchMode();
-    }
-
+    if (!active) updateSearchMode();
 }
 
-
-// Clear previous search results
-
 function clearResults() {
-
     [
         "search-summary",
         "detected-section",
         "local-section",
-        "online-search-panel",
         "online-section"
-    ].forEach(id => {
-        $(id).hidden = true;
-    });
+    ].forEach(id => $(id).hidden = true);
 
     [
+        "search-summary",
+        "detected-objects",
         "local-results",
         "online-results",
-        "detected-objects",
-        "detection-overlay",
-        "search-summary"
-    ].forEach(id => {
-        $(id).replaceChildren();
-    });
+        "detection-overlay"
+    ].forEach(id => $(id).replaceChildren());
 
     $("result-count").textContent = "";
-
-    lastQueries = [];
-
 }
 
-
-// Collect search settings
-
+// Collect search parameters
 function getSearchSettings() {
-
     const type = getSearchType();
+    const online = $("source").value === "online";
 
     const settings = {
-
+        source: $("source").value,
         model: $("model").value,
-
-        mode: form.querySelector(
-            'input[name="mode"]:checked'
-        ).value,
-
-        category: $("category").value,
-
-        color: $("color").value,
-
-        gender: $("gender").value,
-
-        text: type !== "image"
-            ? $("text").value.trim()
-            : "",
-
-        file: null,
-
-        image_url: ""
-
+        mode: form.querySelector('[name="mode"]:checked').value,
+        category: online ? "" : $("category").value,
+        color: online ? "" : $("color").value,
+        gender: online ? "" : $("gender").value,
+        text: type !== "image" ? $("text").value.trim() : "",
+        file: type !== "text" && imageInput === "upload"
+            ? selectedFile : null,
+        image_url: type !== "text" && imageInput === "url"
+            ? $("image_url").value.trim() : ""
     };
 
-    if (type !== "text") {
-
-        if (imageInput === "upload") {
-            settings.file = selectedFile;
-        } else {
-            settings.image_url = $("image_url").value.trim();
-        }
-
-        if (!settings.file && !settings.image_url) {
-            throw new Error("Please upload an image or enter an image URL.");
-        }
-
+    if (type !== "text" && !settings.file && !settings.image_url) {
+        throw new Error("Please upload an image or enter an image URL.");
     }
 
     if (type !== "image" && !settings.text) {
         throw new Error("Please enter a text query.");
     }
 
-    return settings;
-
-}
-
-
-// Create request form data
-
-function createFormData(settings, source = "local") {
-
-    const data = new FormData();
-
-    [
-        "model",
-        "mode",
-        "category",
-        "color",
-        "gender",
-        "text",
-        "image_url"
-    ].forEach(key => {
-        data.append(key, settings[key] || "");
-    });
-
-    data.append("source", source);
-
-    if (settings.file) {
-        data.append("file", settings.file);
+    if (settings.image_url) {
+        try {
+            const url = new URL(settings.image_url);
+            if (!["http:", "https:"].includes(url.protocol)) {
+                throw new Error();
+            }
+        } catch {
+            throw new Error("Enter a valid HTTP or HTTPS image URL.");
+        }
     }
 
-    return data;
-
+    return settings;
 }
 
+// API communication
+function createFormData(settings) {
+    const data = new FormData();
 
-// Common API request
+    for (const [key, value] of Object.entries(settings)) {
+        if (value !== null) data.append(key, value);
+    }
+
+    data.append("auto_detect", String(settings.source === "local"));
+    return data;
+}
 
 async function postAPI(endpoint, data) {
-
     const response = await fetch(endpoint, {
         method: "POST",
         body: data
     });
 
-    const result = await response.json();
+    const result = await response.json().catch(() => null);
+
+    if (!result) {
+        throw new Error("The server returned an invalid response.");
+    }
 
     if (!response.ok) {
-
         throw new Error(
             typeof result.detail === "string"
-                ? result.detail
-                : "Unable to complete the request."
+                ? result.detail : "Unable to complete the request."
         );
-
     }
 
     return result;
-
 }
-
-
-// Create DOM elements safely
-
-function element(tag, className = "", text = "") {
-
-    const node = document.createElement(tag);
-
-    if (className) {
-        node.className = className;
-    }
-
-    node.textContent = text;
-
-    return node;
-
-}
-
-
-// Validate external URLs
 
 function safeURL(value) {
+    if (!value) return "";
 
     try {
-
         const url = new URL(value, window.location.origin);
-
-        return ["http:", "https:"].includes(url.protocol)
-            ? url.href
-            : "";
-
+        return ["http:", "https:"].includes(url.protocol) ? url.href : "";
     } catch {
         return "";
     }
-
 }
 
+function isPreview(value) {
+    return typeof value === "string" &&
+        /^data:image\/(jpeg|png|webp);base64,/.test(value);
+}
 
-// Create product cards
-
-function createProductCard(product, rank, online = false) {
-
-    const card = element("article", "product-card");
-
-    card.append(
-        element("span", "rank", `#${rank}`)
-    );
-
+function productImage(source, alt) {
     const image = element("img", "product-image");
+    const url = safeURL(source);
 
-    const imageURL = safeURL(product.image_url || "");
+    if (url) image.src = url;
 
-    if (product.image_url && imageURL) {
-        image.src = imageURL;
-    }
-
-    image.alt = product.product_name || "Product image";
+    image.alt = alt;
     image.loading = "lazy";
+    return image;
+}
 
-    card.append(image);
-
+// Product cards
+function createProductCard(product, rank, settings, box) {
+    const card = element("article", "product-card");
+    const name = product.product_name || "Unnamed product";
     const details = element("div", "product-details");
 
-    details.append(
-        element(
-            "h3",
-            "",
-            product.product_name || "Unnamed product"
-        )
+    card.append(
+        element("span", "rank", "#" + rank),
+        productImage(product.image_url, name),
+        details
     );
+    details.append(element("h3", "", name));
 
-    if (online) {
-
+    // Online product details
+    if (settings.source === "online") {
         details.append(
-            element(
-                "p",
-                "product-source",
-                product.source || "Online store"
-            )
+            element("p", "product-source", product.source || "Online store"),
+            element("p", "product-price", String(product.price ?? "Price unavailable"))
         );
 
-        details.append(
-            element(
-                "p",
-                "product-price",
-                product.price != null
-                    ? String(product.price)
-                    : "Price unavailable"
-            )
-        );
+        const url = safeURL(product.product_url);
 
-        const url = safeURL(product.product_url || "");
-
-        if (product.product_url && url) {
-
-            const link = element(
-                "a",
-                "product-link",
-                "View Product"
-            );
-
+        if (url) {
+            const link = element("a", "product-link", "View Product");
             link.href = url;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
-
             details.append(link);
-
         }
 
-    } else {
-
-        details.append(
-            element(
-                "p",
-                "category",
-                product.category || "Unknown category"
-            )
-        );
-
-        const score =
-            product.similarity_score ?? product.text_score;
-
-        if (typeof score === "number") {
-
-            const similarity = element("div", "similarity");
-
-            similarity.append(
-                element(
-                    "span",
-                    "",
-                    product.text_score !== undefined
-                        ? "Text Score"
-                        : "Similarity Score"
-                ),
-                element("strong", "", score.toFixed(4))
-            );
-
-            details.append(similarity);
-
-            const track = element("div", "score-track");
-            const fill = element("div", "score-fill");
-
-            fill.style.width =
-                `${Math.max(0, Math.min(100, score * 100))}%`;
-
-            track.append(fill);
-            details.append(track);
-
-        }
-
-        details.append(
-            element(
-                "span",
-                "availability",
-                "Available in Dataset"
-            )
-        );
-
+        return card;
     }
 
-    card.append(details);
+    // Local product details
+    details.append(
+        element("p", "category", product.category || "Unknown category")
+    );
 
+    const score = product.similarity_score ?? product.text_score;
+
+    if (Number.isFinite(score)) {
+        const similarity = element("div", "similarity");
+
+        similarity.append(
+            element("span", "", product.text_score != null
+                ? "Text Score" : "Similarity Score"),
+            element("strong", "", score.toFixed(4))
+        );
+
+        const track = element("div", "score-track");
+        const fill = element("div", "score-fill");
+
+        fill.style.width =
+            Math.max(0, Math.min(100, score * 100)) + "%";
+
+        track.append(fill);
+        details.append(similarity, track);
+    }
+
+    // Similarity explainability
+    const explanation = element("details", "score-details");
+    explanation.append(element("summary", "", "Why this match?"));
+
+    for (const [label, key] of [
+        ["Cosine similarity", "cosine_similarity"],
+        ["Image similarity", "image_similarity"],
+        ["Text similarity", "text_similarity"],
+        ["Color similarity", "color_similarity"]
+    ]) {
+        if (Number.isFinite(product[key])) {
+            explanation.append(
+                element("p", "", label + ": " + product[key].toFixed(4))
+            );
+        }
+    }
+
+    if (Number.isFinite(product.text_score)) {
+        explanation.append(
+            element("p", "", "Keyword matching uses name, category and description.")
+        );
+    }
+
+    if (product.retrieval_mode) {
+        explanation.append(
+            element("p", "", "Retrieved with " + product.retrieval_mode.toUpperCase())
+        );
+    }
+
+    if (settings.model === "resnet50" &&
+        Number.isFinite(product.color_similarity)) {
+
+        explanation.append(
+            element("p", "", "Ranking: 80% cosine + 20% color similarity.")
+        );
+    }
+
+    if (settings.model === "clip" && Number.isFinite(product.text_similarity) &&
+        Number.isFinite(product.image_similarity)) {
+
+        explanation.append(
+            element("p", "", "Ranking combines normalized image and text embeddings.")
+        );
+    }
+
+    if (explanation.children.length > 1) details.append(explanation);
+
+    // Grad-CAM for ResNet50 image retrieval
+    if (settings.model === "resnet50" &&
+        (settings.file || settings.image_url) &&
+        product.product_id != null) {
+
+        addHeatmapButton(details, settings, product.product_id, box);
+    }
+
+    details.append(element("span", "availability", "Available in Dataset"));
     return card;
-
 }
 
-
-// Display grouped product results
-
-function renderResults(
-    container,
-    products,
-    title,
-    crop = "",
-    seconds = null,
-    online = false
-) {
-
-    const group = element("section", "result-group");
-
+// Group results by detected object
+function renderResults(container, products, title, settings, object = null) {
+    const section = element("section", "result-group");
     const heading = element("div", "result-group-heading");
 
-    if (crop) {
-
+    if (isPreview(object?.cropped_image)) {
         const image = element("img");
-
-        image.src = crop;
+        image.src = object.cropped_image;
         image.alt = title;
-
         heading.append(image);
-
     }
 
     const description = element("div");
 
     description.append(
-        element("h3", "", title)
-    );
-
-    const timing = seconds !== null
-        ? ` | ${Number(seconds).toFixed(3)} seconds`
-        : "";
-
-    description.append(
-        element(
-            "p",
-            "",
-            `${products.length} products found${timing}`
-        )
+        element("h3", "", title),
+        element("p", "", products.length === 1 ? "1 product found" : products.length + " products found")
     );
 
     heading.append(description);
-    group.append(heading);
+    section.append(heading);
 
     if (!products.length) {
-
-        group.append(
-            element(
-                "p",
-                "no-results",
-                "No similar products found."
-            )
+        section.append(
+            element("p", "no-results", "No sufficiently similar products found.")
         );
-
     } else {
-
         const grid = element("div", "results-grid");
 
         products.forEach((product, index) => {
-
             grid.append(
-                createProductCard(product, index + 1, online)
+                createProductCard(product, index + 1, settings, object?.box)
             );
-
         });
 
-        group.append(grid);
-
+        section.append(grid);
     }
 
-    container.append(group);
-
+    container.append(section);
 }
 
+// Detected objects and bounding boxes
+function renderDetectedObjects(result) {
+    const {
+        objects,
+        image_width: width,
+        image_height: height
+    } = result;
 
-// Search summary
+    for (const object of objects) {
+        const label = object.object_id + ". " + object.label;
+        const card = element("article", "detected-card");
 
-function renderSummary(settings, seconds, count, objects = 0) {
+        if (isPreview(object.cropped_image)) {
+            const image = element("img");
+            image.src = object.cropped_image;
+            image.alt = label;
+            card.append(image);
+        }
 
-    const summary = $("search-summary");
+        card.append(element("h3", "", label));
 
-    summary.replaceChildren();
+        if (Number.isFinite(object.detection_confidence)) {
+            const dino = object.original_label || object.label;
+            let scores = "DINO (" + dino + ") confidence " +
+                object.detection_confidence.toFixed(4);
+            if (Number.isFinite(object.clip_similarity)) {
+                scores += " · CLIP (" + object.label + ") cosine " +
+                    object.clip_similarity.toFixed(4);
+            }
+            card.append(element("p", "", scores));
+        }
 
-    const keywordSearch =
-        settings.model === "resnet50" &&
-        !settings.file &&
-        !settings.image_url;
+        $("detected-objects").append(card);
 
-    const items = {
+        if (!width || !height || !Array.isArray(object.box)) continue;
 
-        "Query": settings.text || "Image search",
+        const [x1, y1, x2, y2] = object.box;
+        const box = element("div", "detection-box");
 
-        "Model": keywordSearch
-            ? "Keyword Search"
-            : settings.model === "clip"
-                ? "CLIP"
-                : "ResNet50",
+        Object.assign(box.style, {
+            left: x1 / width * 100 + "%",
+            top: y1 / height * 100 + "%",
+            width: (x2 - x1) / width * 100 + "%",
+            height: (y2 - y1) / height * 100 + "%"
+        });
 
-        "Index": keywordSearch
-            ? "Not applicable"
-            : settings.mode.toUpperCase(),
-
-        "Filters": [
-            settings.category,
-            settings.color,
-            settings.gender
-        ].filter(Boolean).join(", ") || "None",
-
-        "Response Time": `${seconds.toFixed(3)} s`,
-
-        "Results": String(count)
-
-    };
-
-    if (objects) {
-        items["Detected Objects"] = String(objects);
+        box.append(element("span", "detection-label", label));
+        $("detection-overlay").append(box);
     }
 
-    Object.entries(items).forEach(([label, value]) => {
+    $("detected-section").hidden = false;
+}
 
+// Search summary
+function renderSummary(settings, result, objectCount) {
+    const online = settings.source === "online";
+    const keyword = settings.model === "resnet50" && result.search_scope === "text";
+
+    const items = {
+        "Query": settings.text || "Image search",
+        "Source": online ? "Online" : "Local catalogue",
+        "Model": online ? "External search"
+            : keyword ? "Keyword Search"
+            : settings.model === "clip" ? "CLIP" : "ResNet50",
+        "Index": online || keyword
+            ? "Not applicable" : result.mode?.toUpperCase() || "No results",
+        "Filters": [settings.category, settings.color, settings.gender]
+            .filter(Boolean).join(", ") || "None",
+        "Response Time": Number.isFinite(result.response_seconds)
+            ? result.response_seconds.toFixed(3) + " s" : "Unavailable",
+        "Results": String(result.total_results)
+    };
+
+    if (objectCount) items["Detected Objects"] = String(objectCount);
+
+    for (const [label, value] of Object.entries(items)) {
         const item = element("div", "summary-item");
 
         item.append(
@@ -775,468 +609,209 @@ function renderSummary(settings, seconds, count, objects = 0) {
             element("strong", "", value)
         );
 
-        summary.append(item);
+        $("search-summary").append(item);
+    }
 
-    });
+    $("search-summary").hidden = false;
+}
 
-    summary.hidden = false;
+function showResults(settings, result) {
+    if (isPreview(result.query_image)) {
+        clearPreview();
+        $("query-preview").src = result.query_image;
+        $("preview-panel").hidden = false;
+    }
+
+    const online = settings.source === "online";
+
+    const objects = !online && result.search_scope === "objects"
+        ? result.objects || [] : [];
+
+    if (online) {
+        renderResults(
+            $("online-results"), result.results || [],
+            "Online Matches", settings
+        );
+        $("online-section").hidden = false;
+
+    } else {
+        if (objects.length) {
+            renderDetectedObjects(result);
+
+            objects.forEach(object => {
+                renderResults(
+                    $("local-results"),
+                    object.results || [],
+                    "Object " + object.object_id + ": " + object.label,
+                    settings,
+                    object
+                );
+            });
+
+        } else {
+            renderResults(
+                $("local-results"), result.results || [],
+                "Similar Products", settings
+            );
+        }
+
+        $("local-section").hidden = false;
+    }
+
+    renderSummary(settings, result, objects.length);
+
+    const productCount = result.total_results === 1 ? "1 product" : result.total_results + " products";
+    const objectCount = objects.length === 1 ? "1 detected object" : objects.length + " detected objects";
+    $("result-count").textContent = productCount + (objects.length ? " across " + objectCount : "");
 
 }
 
-
-// Normal local search
-
-form.addEventListener("submit", async event => {
-
+// Main search
+form.onsubmit = async event => {
     event.preventDefault();
-
     if (busy) return;
 
     clearError();
 
     try {
-
         const settings = getSearchSettings();
 
         clearResults();
         refreshPreview();
 
-        setLoading(true, "Searching similar products...");
+        setLoading(true, settings.source === "online"
+            ? "Searching online..." : "Searching similar products...");
 
-        const result = await postAPI(
-            "/api/search",
-            createFormData(settings)
-        );
+        // One request for detection and retrieval
+        const result = await postAPI("/api/search", createFormData(settings));
 
-        renderResults(
-            $("local-results"),
-            result.results,
-            "Similar Products",
-            "",
-            result.response_seconds
-        );
-
-        renderSummary(
-            settings,
-            result.response_seconds,
-            result.total_results
-        );
-
-        $("result-count").textContent =
-            `${result.total_results} products`;
-
-        $("local-section").hidden = false;
-
-        lastQueries = [{
-            settings,
-            title: "Online Matches",
-            crop: ""
-        }];
-
-        $("online-search-panel").hidden = false;
-
+        showResults(settings, result);
     } catch (error) {
-
         showError(error.message);
-
     } finally {
-
         setLoading(false);
-
     }
+};
 
-});
+// Generate Grad-CAM on demand
+function addHeatmapButton(details, settings, productId, box) {
+    const button = element("button", "secondary-button", "Show Grad-CAM");
+    button.type = "button";
 
+    const output = element("div", "heatmap-output");
+    output.setAttribute("role", "status");
 
-// Display detection bounding boxes
+    let loaded = false;
 
-function drawBoundingBoxes(detection) {
+    button.onclick = async () => {
+        if (busy) return;
 
-    const overlay = $("detection-overlay");
-
-    overlay.replaceChildren();
-
-    const width = detection.image_width;
-    const height = detection.image_height;
-
-    detection.objects.forEach(object => {
-
-        const [x1, y1, x2, y2] = object.box;
-
-        const box = element("div", "detection-box");
-
-        box.style.left = `${x1 / width * 100}%`;
-        box.style.top = `${y1 / height * 100}%`;
-
-        box.style.width = `${(x2 - x1) / width * 100}%`;
-        box.style.height = `${(y2 - y1) / height * 100}%`;
-
-        box.append(
-            element(
-                "span",
-                "detection-label",
-                `${object.object_id}. ${object.label}`
-            )
-        );
-
-        overlay.append(box);
-
-    });
-
-}
-
-
-// Display detected product crops
-
-function renderDetectedObjects(objects) {
-
-    const container = $("detected-objects");
-
-    container.replaceChildren();
-
-    objects.forEach(object => {
-
-        const card = element("article", "detected-card");
-
-        const image = element("img");
-
-        image.src = object.cropped_image;
-        image.alt = object.label;
-
-        card.append(
-            image,
-            element(
-                "h3",
-                "",
-                `${object.object_id}. ${object.label}`
-            ),
-            element(
-                "p",
-                "",
-                `Detection score: ${object.detection_confidence.toFixed(3)}`
-            )
-        );
-
-        container.append(card);
-
-    });
-
-    $("detected-section").hidden = false;
-
-}
-
-
-// Detect and search ALL individual objects
-
-$("detect-button").addEventListener("click", async () => {
-
-    if (busy) return;
-
-    clearError();
-
-    try {
-
-        const settings = getSearchSettings();
-
-        if (!settings.file && !settings.image_url) {
-            throw new Error("Please provide an image for detection.");
+        if (loaded) {
+            output.hidden = !output.hidden;
+            button.textContent = output.hidden ? "Show Grad-CAM" : "Hide Grad-CAM";
+            return;
         }
 
-        clearResults();
+        setLoading(true, "Generating explanation...");
+        output.hidden = false;
+        output.textContent = "Generating explanation...";
 
-        setLoading(true, "Detecting products in your image...");
+        try {
+            const data = new FormData();
+            data.append("product_id", String(productId));
 
-        const start = performance.now();
+            // Original query image
+            if (settings.file) {
+                data.append("file", settings.file);
+            } else {
+                data.append("image_url", settings.image_url);
+            }
 
-        const data = new FormData();
+            // Coordinates of the corresponding detected object
+            if (box) {
+                ["x1", "y1", "x2", "y2"].forEach((key, index) => {
+                    data.append(key, String(box[index]));
+                });
+            }
 
-        if (settings.file) {
-            data.append("file", settings.file);
-        } else {
-            data.append("image_url", settings.image_url);
-        }
+            const result = await postAPI("/api/explain", data);
 
-        // Detect and crop individual products
-        const detection = await postAPI("/api/detect", data);
+            if (!isPreview(result.heatmap)) {
+                throw new Error(result.message || "Explanation unavailable.");
+            }
 
-        showPreview(detection.query_image);
+            const image = element("img", "product-image");
+            image.src = result.heatmap;
+            image.alt = "Grad-CAM similarity heatmap";
 
-        drawBoundingBoxes(detection);
-
-        if (!detection.objects.length) {
-
-            throw new Error(
-                "No products detected. Try normal image search."
+            output.replaceChildren(
+                image,
+                element("small", "",
+                    "Highlighted regions contributed to the similarity explanation.")
             );
 
+            button.textContent = "Hide Grad-CAM";
+            loaded = true;
+
+        } catch (error) {
+            output.textContent = error.message;
+        } finally {
+            setLoading(false);
         }
+    };
 
-        renderDetectedObjects(detection.objects);
+    details.append(button, output);
+}
 
-        let totalResults = 0;
-        const failedObjects = [];
-
-        $("local-section").hidden = false;
-
-        // Retrieve Top-5 results for every detected object
-        for (const [index, object] of detection.objects.entries()) {
-
-            const title =
-                `Object ${object.object_id}: ${object.label}`;
-
-            $("loading-text").textContent =
-                `Searching object ${index + 1} of ` +
-                `${detection.objects.length}: ${object.label}`;
-
-            try {
-
-                // Convert the cropped image into an uploaded file
-                const cropResponse = await fetch(
-                    object.cropped_image
-                );
-
-                const blob = await cropResponse.blob();
-
-                const cropFile = new File(
-                    [blob],
-                    `object_${object.object_id}.jpg`,
-                    { type: "image/jpeg" }
-                );
-
-                const objectSettings = {
-
-                    ...settings,
-
-                    file: cropFile,
-
-                    image_url: ""
-
-                };
-
-                // Search using the selected model and index
-                const result = await postAPI(
-                    "/api/search",
-                    createFormData(objectSettings)
-                );
-
-                renderResults(
-                    $("local-results"),
-                    result.results,
-                    title,
-                    object.cropped_image,
-                    result.response_seconds
-                );
-
-                totalResults += result.total_results;
-
-                lastQueries.push({
-                    settings: objectSettings,
-                    title,
-                    crop: object.cropped_image
-                });
-
-            } catch (error) {
-
-                failedObjects.push(
-                    `${title}: ${error.message}`
-                );
-
-                const message = element(
-                    "p",
-                    "error-message",
-                    `${title}: Search failed.`
-                );
-
-                $("local-results").append(message);
-
-            }
-
-        }
-
-        const seconds = (performance.now() - start) / 1000;
-
-        renderSummary(
-            settings,
-            seconds,
-            totalResults,
-            detection.objects.length
-        );
-
-        $("result-count").textContent =
-            `${totalResults} products across ` +
-            `${detection.objects.length} detected objects`;
-
-        $("online-search-panel").hidden =
-            lastQueries.length === 0;
-
-        if (failedObjects.length) {
-            showError(failedObjects.join(" | "));
-        }
-
-    } catch (error) {
-
-        showError(error.message);
-
-    } finally {
-
-        setLoading(false);
-
-    }
-
-});
-
-
-// External online product search
-
-$("online-button").addEventListener("click", async () => {
-
-    if (busy || !lastQueries.length) return;
-
-    const confirmed = window.confirm(
-
-        `Search online for ${lastQueries.length} query group(s)? ` +
-        "This sends your query images or text to an external " +
-        "provider and may consume API credits."
-
-    );
-
-    if (!confirmed) return;
-
-    clearError();
-
-    $("online-results").replaceChildren();
-    $("online-section").hidden = false;
-
-    setLoading(true, "Searching online products...");
-
-    const errors = [];
-
-    try {
-
-        for (const [index, query] of lastQueries.entries()) {
-
-            $("loading-text").textContent =
-                `Searching online: ${index + 1} of ` +
-                `${lastQueries.length}`;
-
-            try {
-
-                const result = await postAPI(
-                    "/api/search",
-                    createFormData(query.settings, "online")
-                );
-
-                renderResults(
-                    $("online-results"),
-                    result.results,
-                    query.title,
-                    query.crop,
-                    result.response_seconds,
-                    true
-                );
-
-            } catch (error) {
-
-                errors.push(
-                    `${query.title}: ${error.message}`
-                );
-
-                $("online-results").append(
-                    element(
-                        "p",
-                        "error-message",
-                        `${query.title}: Online search failed.`
-                    )
-                );
-
-            }
-
-        }
-
-        if (errors.length) {
-            showError(errors.join(" | "));
-        }
-
-    } finally {
-
-        setLoading(false);
-
-    }
-
-});
-
-
-// Model comparison confusion matrices
-
+// Confusion matrix
 function loadConfusionMatrix() {
-
-    const model = $("matrix-model").value;
-    const index = $("matrix-index").value;
-
     const image = $("confusion-matrix");
+    const message = $("matrix-message");
 
     image.hidden = true;
-
-    $("matrix-message").textContent =
-        "Loading confusion matrix...";
-
-    $("matrix-message").hidden = false;
+    message.hidden = false;
+    message.textContent = "Loading confusion matrix...";
 
     image.onload = () => {
-
         image.hidden = false;
-        $("matrix-message").hidden = true;
-
+        message.hidden = true;
     };
 
     image.onerror = () => {
-
         image.hidden = true;
-
-        $("matrix-message").textContent =
-            "Confusion matrix image is not available.";
-
+        message.textContent = "Confusion matrix image is not available.";
     };
 
-    image.src =
-        `/static/matrices/${model}_${index}.png`;
-
+    image.src = "/static/matrices/" +
+        $("matrix-model").value + "_" +
+        $("matrix-index").value + ".png";
 }
 
+$("matrix-model").onchange = loadConfusionMatrix;
+$("matrix-index").onchange = loadConfusionMatrix;
 
-$("matrix-model").addEventListener(
-    "change",
-    loadConfusionMatrix
-);
-
-$("matrix-index").addEventListener(
-    "change",
-    loadConfusionMatrix
-);
-
-
-// Reset the application
-
-$("reset-button").addEventListener("click", () => {
-
+// Reset application
+$("reset-button").onclick = () => {
     if (busy) return;
 
     form.reset();
+    $("category-search").value = "";
+    category.value = "";
+    filterCategories();
 
     selectedFile = null;
     imageInput = "upload";
-
     $("file-name").textContent = "";
 
     clearPreview();
     clearResults();
     clearError();
-
     updateSearchMode();
+};
 
-});
-
-
-// Initialize frontend
-
+// Initialize application
 updateSearchMode();
+if ($("initial-result")) {
+    const result = JSON.parse($("initial-result").textContent);
+    showResults(result, result);
+}

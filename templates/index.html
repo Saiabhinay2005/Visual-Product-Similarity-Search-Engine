@@ -1,21 +1,24 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>Visual Product Similarity Search</title>
 
     <link rel="stylesheet"
-      href="{{ url_for('static', path='/style.css') }}?v=2">
+          href="{{ url_for('static', path='/style.css') }}?v=3">
 
-<script src="{{ url_for('static', path='/script.js') }}?v=2"
-        defer></script>
+    <script src="{{ url_for('static', path='/script.js') }}?v=3"
+            defer></script>
 </head>
 
 <body>
 
-    <!-- Navigation bar -->
+    <!-- Navigation -->
     <header class="navbar">
 
         <a href="/" class="brand">
@@ -23,64 +26,114 @@
         </a>
 
         <nav class="navigation">
-            <button type="button" class="nav-link active"
+
+            <button type="button"
+                    class="nav-link active"
                     data-page="search-page">
                 Search
             </button>
 
-            <button type="button" class="nav-link"
+            <button type="button"
+                    class="nav-link"
                     data-page="comparison-page">
                 Model Comparison
             </button>
 
-            <button type="button" class="nav-link"
+            <button type="button"
+                    class="nav-link"
                     data-page="about-page">
                 About
             </button>
+
         </nav>
 
     </header>
 
-    <!-- Search page -->
+
+    <!-- Search Page -->
     <main id="search-page" class="page">
 
-        <form id="search-form" class="app-layout"
-              enctype="multipart/form-data">
+        <form id="search-form"
+              class="app-layout"
+              enctype="multipart/form-data"
+              novalidate>
 
-            <!-- Search settings sidebar -->
+            <!-- Search Settings Sidebar -->
             <aside class="sidebar">
 
                 <h2>Search Options</h2>
 
+                <!-- Search Source -->
+                <div class="form-group">
+
+                    <label for="source">Search Source</label>
+
+                    <select id="source" name="source">
+
+                        <option value="local">
+                            Local Catalogue
+                        </option>
+
+                        <option value="online">
+                            Online Products
+                        </option>
+
+                    </select>
+
+                    <small id="online-note" hidden>
+                        Online search sends your query to an external
+                        provider and may use API credits.
+                    </small>
+
+                </div>
+
+
+                <!-- Search Mode -->
                 <div class="form-group">
 
                     <label>Search Mode</label>
 
                     <label class="radio-option">
-                        <input type="radio" name="search_type"
-                               value="image" checked>
+
+                        <input type="radio"
+                               name="search_type"
+                               value="image"
+                               checked>
+
                         Image
+
                     </label>
 
                     <label class="radio-option">
-                        <input type="radio" name="search_type"
+
+                        <input type="radio"
+                               name="search_type"
                                value="text">
+
                         Text
+
                     </label>
 
                     <label class="radio-option">
-                        <input type="radio" name="search_type"
+
+                        <input type="radio"
+                               name="search_type"
                                value="combined">
+
                         Image + Text
+
                     </label>
 
                 </div>
 
-                <div class="form-group">
+
+                <!-- Feature Extraction Model -->
+                <div class="form-group" id="model-options">
 
                     <label for="model">Feature Model</label>
 
                     <select id="model" name="model">
+
                         <option value="resnet50">
                             ResNet50 (2048-d)
                         </option>
@@ -88,96 +141,157 @@
                         <option value="clip">
                             CLIP (512-d)
                         </option>
+
                     </select>
 
                     <small id="model-hint"></small>
 
                 </div>
 
+
+                <!-- FAISS Search Index -->
                 <div class="form-group" id="index-options">
 
                     <label>Search Index</label>
 
                     <label class="radio-option">
-                        <input type="radio" name="mode"
-                               value="hnsw" checked>
+
+                        <input type="radio"
+                               name="mode"
+                               value="hnsw"
+                               checked>
+
                         HNSW
+
                     </label>
 
                     <label class="radio-option">
-                        <input type="radio" name="mode"
+
+                        <input type="radio"
+                               name="mode"
                                value="flat">
+
                         Flat
+
                     </label>
 
                 </div>
 
+
                 <div class="sidebar-divider"></div>
 
-                <!-- Metadata filters -->
-                <h2>Filters</h2>
 
-                <div class="form-group">
+                <!-- Metadata Filters -->
+                <div id="filter-options">
 
-                    <label for="category">Category</label>
+                    <h2>Filters</h2>
 
-                    <select id="category" name="category">
-                        <option value="">All Categories</option>
+                    <!-- Searchable Category Filter -->
+                    <div class="form-group">
 
-                        {% for item in categories %}
-                        <option value="{{ item }}">
-                            {{ item }}
-                        </option>
-                        {% endfor %}
-                    </select>
+                        <label for="category">Category</label>
+
+                        <input type="search"
+                               id="category-search"
+                               aria-label="Search category options"
+                               placeholder="Search categories...">
+
+                        <small id="category-message"
+                               role="status">
+                        </small>
+
+                        <select id="category" name="category">
+
+                            <option value="">
+                                All Categories
+                            </option>
+
+                            {% for item in categories %}
+
+                            <option value="{{ item }}">
+                                {{ item }}
+                            </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Color Filter -->
+                    <div class="form-group">
+
+                        <label for="color">Color</label>
+
+                        <select id="color" name="color">
+
+                            <option value="">
+                                All Colors
+                            </option>
+
+                            {% for item in colors %}
+
+                            <option value="{{ item }}">
+                                {{ item | title }}
+                            </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Gender Filter -->
+                    <div class="form-group">
+
+                        <label for="gender">Gender</label>
+
+                        <select id="gender" name="gender">
+
+                            <option value="">
+                                All Genders
+                            </option>
+
+                            {% for item in genders %}
+
+                            <option value="{{ item }}">
+                                {{ item | title }}
+                            </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
 
                 </div>
 
-                <div class="form-group">
 
-                    <label for="color">Color</label>
-
-                    <select id="color" name="color">
-                        <option value="">All Colors</option>
-
-                        {% for item in colors %}
-                        <option value="{{ item }}">
-                            {{ item | title }}
-                        </option>
-                        {% endfor %}
-                    </select>
-
-                </div>
-
-                <div class="form-group">
-
-                    <label for="gender">Gender</label>
-
-                    <select id="gender" name="gender">
-                        <option value="">All Genders</option>
-
-                        {% for item in genders %}
-                        <option value="{{ item }}">
-                            {{ item | title }}
-                        </option>
-                        {% endfor %}
-                    </select>
-
-                </div>
-
-                <button type="submit" id="search-button"
+                <!-- Search Button -->
+                <button type="submit"
+                        id="search-button"
                         class="primary-button">
+
                     Search Similar Products
+
                 </button>
 
-                <button type="button" id="reset-button"
+
+                <!-- Reset Button -->
+                <button type="button"
+                        id="reset-button"
                         class="secondary-button">
+
                     Reset
+
                 </button>
 
             </aside>
 
-            <!-- Main search content -->
+
+            <!-- Main Search Content -->
             <section class="main-content">
 
                 <div class="page-heading">
@@ -193,47 +307,62 @@
 
                 </div>
 
-                <!-- Search input panel -->
+
+                <!-- Search Input Panel -->
                 <section class="search-panel">
 
+                    <!-- Input Tabs -->
                     <div class="input-tabs">
 
                         <button type="button"
                                 class="input-tab active"
                                 data-input="upload-panel">
+
                             Upload Image
+
                         </button>
 
                         <button type="button"
                                 class="input-tab"
                                 data-input="url-panel">
+
                             Image URL
+
                         </button>
 
                         <button type="button"
                                 class="input-tab"
                                 data-input="text-panel">
+
                             Text Query
+
                         </button>
 
                     </div>
 
-                    <!-- Image upload -->
-                    <div id="upload-panel" class="input-panel">
 
-                        <label for="file" id="drop-zone"
+                    <!-- Image Upload -->
+                    <div id="upload-panel"
+                         class="input-panel">
+
+                        <label for="file"
+                               id="drop-zone"
                                class="drop-zone">
 
                             <span class="upload-icon"
                                   aria-hidden="true">
+
                                 &#8679;
+
                             </span>
 
                             <strong>
                                 Drag and drop your image here
                             </strong>
 
-                            <span>or click to browse</span>
+                            <span>
+                                or click to browse
+                            </span>
 
                             <small>
                                 JPEG, PNG, WEBP | Maximum 10 MB
@@ -241,7 +370,9 @@
 
                         </label>
 
-                        <input type="file" id="file" name="file"
+                        <input type="file"
+                               id="file"
+                               name="file"
                                accept="image/jpeg,image/png,image/webp"
                                hidden>
 
@@ -249,8 +380,11 @@
 
                     </div>
 
-                    <!-- Image URL input -->
-                    <div id="url-panel" class="input-panel" hidden>
+
+                    <!-- Image URL Input -->
+                    <div id="url-panel"
+                         class="input-panel"
+                         hidden>
 
                         <label for="image_url">
                             Product Image URL
@@ -267,10 +401,15 @@
 
                     </div>
 
-                    <!-- Text query -->
-                    <div id="text-panel" class="input-panel" hidden>
 
-                        <label for="text">Text Query</label>
+                    <!-- Text Query Input -->
+                    <div id="text-panel"
+                         class="input-panel"
+                         hidden>
+
+                        <label for="text">
+                            Text Query
+                        </label>
 
                         <textarea id="text"
                                   name="text"
@@ -283,9 +422,11 @@
 
                     </div>
 
-                    <!-- Query image preview -->
+
+                    <!-- Query Image Preview -->
                     <div id="preview-panel"
-                         class="preview-panel" hidden>
+                         class="preview-panel"
+                         hidden>
 
                         <div id="preview-container"
                              class="preview-container">
@@ -293,6 +434,7 @@
                             <img id="query-preview"
                                  alt="Query image">
 
+                            <!-- Object Detection Bounding Boxes -->
                             <div id="detection-overlay"></div>
 
                         </div>
@@ -300,31 +442,30 @@
                         <button type="button"
                                 id="remove-image"
                                 class="secondary-button">
+
                             Remove Image
+
                         </button>
 
                     </div>
 
-                    <!-- Multiple-object search -->
+
+                    <!-- Automatic Object Detection Information -->
                     <div id="object-search-options"
                          class="object-search-options">
 
-                        <button type="button"
-                                id="detect-button"
-                                class="secondary-button">
-                            Detect &amp; Search All Objects
-                        </button>
-
                         <small>
-                            Detect individual products and retrieve
-                            up to five similar products for each.
+                            Local image search automatically detects
+                            products and retrieves up to five matches
+                            per object.
                         </small>
 
                     </div>
 
                 </section>
 
-                <!-- Loading and error messages -->
+
+                <!-- Loading Message -->
                 <div id="loading-message"
                      class="loading-message"
                      role="status"
@@ -339,17 +480,25 @@
 
                 </div>
 
+
+                <!-- Error Message -->
                 <div id="error-message"
                      class="error-message"
                      role="alert"
-                     hidden></div>
+                     {% if not error %}hidden{% endif %}>{{ error or "" }}</div>
 
-                <!-- Search summary -->
+                {% if initial_result is defined %}
+                <script type="application/json" id="initial-result">{{ initial_result|tojson }}</script>
+                {% endif %}
+
+                <!-- Search Summary -->
                 <section id="search-summary"
                          class="search-summary"
-                         hidden></section>
+                         hidden>
+                </section>
 
-                <!-- Detected object previews -->
+
+                <!-- Detected Products -->
                 <section id="detected-section"
                          class="detected-section"
                          hidden>
@@ -357,11 +506,13 @@
                     <h2>Detected Products</h2>
 
                     <div id="detected-objects"
-                         class="detected-grid"></div>
+                         class="detected-grid">
+                    </div>
 
                 </section>
 
-                <!-- Local results -->
+
+                <!-- Local Search Results -->
                 <section id="local-section"
                          class="results-section"
                          hidden>
@@ -374,35 +525,15 @@
 
                     </div>
 
+                    <!-- Product cards, similarity scores and
+                         explainability are generated by JavaScript -->
+
                     <div id="local-results"></div>
 
                 </section>
 
-                <!-- External search -->
-                <section id="online-search-panel"
-                         class="online-search-panel"
-                         hidden>
 
-                    <h2>Explore More Products</h2>
-
-                    <p>
-                        Find similar products from online stores.
-                    </p>
-
-                    <small>
-                        Online search sends your query image or text
-                        to an external search provider.
-                    </small>
-
-                    <button type="button"
-                            id="online-button"
-                            class="primary-button">
-                        Search Online Products
-                    </button>
-
-                </section>
-
-                <!-- Online results -->
+                <!-- Online Search Results -->
                 <section id="online-section"
                          class="results-section"
                          hidden>
@@ -419,14 +550,17 @@
 
     </main>
 
-    <!-- Model comparison page -->
+
+    <!-- Model Comparison Page -->
     <main id="comparison-page"
           class="page information-page"
           hidden>
 
         <div class="page-heading">
 
-            <h1>Model <span>Comparison</span></h1>
+            <h1>
+                Model <span>Comparison</span>
+            </h1>
 
             <p>
                 Compare retrieval quality and search performance
@@ -435,15 +569,19 @@
 
         </div>
 
+
+        <!-- Evaluation Metrics -->
         <section class="information-card">
 
             <h2>Evaluation Results</h2>
 
+            {% if comparison|length == 2 %}
             <div class="table-container">
 
                 <table class="comparison-table">
 
                     <thead>
+
                         <tr>
                             <th>Metric</th>
                             <th>ResNet50 Flat</th>
@@ -451,65 +589,49 @@
                             <th>CLIP Flat</th>
                             <th>CLIP HNSW</th>
                         </tr>
+
                     </thead>
 
                     <tbody>
 
                         <tr>
                             <td>Embedding Dimensions</td>
-                            <td>2048</td>
-                            <td>2048</td>
-                            <td>512</td>
-                            <td>512</td>
+                            {% for result in comparison %}
+                            <td>{{ result.dimensions }}</td>
+                            <td>{{ result.dimensions }}</td>
+                            {% endfor %}
                         </tr>
-
+                        {% for label, key in [
+                            ("Top-1 Category Accuracy", "top1_category"),
+                            ("Precision@5", "precision_at_k"),
+                            ("Recall@5", "recall_at_k")
+                        ] %}
                         <tr>
-                            <td>Top-1 Accuracy</td>
-                            <td>85.36%</td>
-                            <td>85.32%</td>
-                            <td>87.15%</td>
-                            <td>87.15%</td>
+                            <td>{{ label }}</td>
+                            {% for result in comparison %}
+                            {% for index in ("flat", "hnsw") %}
+                            <td>{{ "%.2f"|format(100 * result[index][key]) }}%</td>
+                            {% endfor %}
+                            {% endfor %}
                         </tr>
-
-                        <tr>
-                            <td>Precision@5</td>
-                            <td>80.93%</td>
-                            <td>80.91%</td>
-                            <td>83.05%</td>
-                            <td>83.06%</td>
-                        </tr>
-
-                        <tr>
-                            <td>Recall@5</td>
-                            <td>1.04%</td>
-                            <td>1.04%</td>
-                            <td>1.06%</td>
-                            <td>1.06%</td>
-                        </tr>
-
+                        {% endfor %}
                         <tr>
                             <td>ANN Recall@5</td>
+                            {% for result in comparison %}
                             <td>Exact baseline</td>
-                            <td>99.75%</td>
-                            <td>Exact baseline</td>
-                            <td>99.68%</td>
+                            <td>{{ "%.2f"|format(100 * result.ann_recall_at_k) }}%</td>
+                            {% endfor %}
                         </tr>
-
+                        {% for label, key in [("Average", "mean_ms"), ("P95", "p95_ms")] %}
                         <tr>
-                            <td>Average Search Time</td>
-                            <td>20.9239 ms</td>
-                            <td>0.5920 ms</td>
-                            <td>1.8052 ms</td>
-                            <td>0.2431 ms</td>
+                            <td>{{ label }} Search Time</td>
+                            {% for result in comparison %}
+                            {% for index in ("flat", "hnsw") %}
+                            <td>{{ "%.4f"|format(result[index][key]) }} ms</td>
+                            {% endfor %}
+                            {% endfor %}
                         </tr>
-
-                        <tr>
-                            <td>P95 Search Time</td>
-                            <td>24.0484 ms</td>
-                            <td>0.7848 ms</td>
-                            <td>2.0837 ms</td>
-                            <td>0.3233 ms</td>
-                        </tr>
+                        {% endfor %}
 
                         <tr>
                             <td>Full Catalogue Index Size</td>
@@ -526,15 +648,20 @@
             </div>
 
             <p class="metric-note">
-                Evaluated using 8,888 test images and 35,546
-                gallery products. Relevance is based on product
-                categories. Search latency measures vector
-                retrieval, not total application response time.
+
+                Duplicate-aware evaluation on {{ "{:,}".format(comparison[0].queries) }} test images
+                and {{ "{:,}".format(comparison[0].gallery) }} gallery products.
+                Relevance uses category labels. Latency covers unrestricted vector search only.
+                Visual similarity requires separate review.
             </p>
+            {% else %}
+            <p class="metric-note">Evaluation results are unavailable.</p>
+            {% endif %}
 
         </section>
 
-        <!-- Confusion matrices -->
+
+        <!-- Confusion Matrices -->
         <section class="information-card">
 
             <h2>Confusion Matrices</h2>
@@ -543,22 +670,40 @@
 
                 <div class="form-group">
 
-                    <label for="matrix-model">Model</label>
+                    <label for="matrix-model">
+                        Model
+                    </label>
 
                     <select id="matrix-model">
-                        <option value="resnet50">ResNet50</option>
-                        <option value="clip">CLIP</option>
+
+                        <option value="resnet50">
+                            ResNet50
+                        </option>
+
+                        <option value="clip">
+                            CLIP
+                        </option>
+
                     </select>
 
                 </div>
 
                 <div class="form-group">
 
-                    <label for="matrix-index">Index</label>
+                    <label for="matrix-index">
+                        Index
+                    </label>
 
                     <select id="matrix-index">
-                        <option value="hnsw">HNSW</option>
-                        <option value="flat">Flat</option>
+
+                        <option value="hnsw">
+                            HNSW
+                        </option>
+
+                        <option value="flat">
+                            Flat
+                        </option>
+
                     </select>
 
                 </div>
@@ -578,19 +723,26 @@
 
     </main>
 
-    <!-- About page -->
+
+    <!-- About Page -->
     <main id="about-page"
           class="page information-page"
           hidden>
 
         <div class="page-heading">
 
-            <h1>About <span>Our Project</span></h1>
+            <h1>
+                About <span>Our Project</span>
+            </h1>
 
-            <p>Visual Product Similarity Search Engine</p>
+            <p>
+                Visual Product Similarity Search Engine
+            </p>
 
         </div>
 
+
+        <!-- Project Overview -->
         <section class="information-card">
 
             <h2>Project Overview</h2>
@@ -604,29 +756,43 @@
             <div class="statistics-grid">
 
                 <div class="stat-card">
+
                     <strong>44,434</strong>
+
                     <span>Products</span>
+
                 </div>
 
                 <div class="stat-card">
+
                     <strong>142</strong>
+
                     <span>Categories</span>
+
                 </div>
 
                 <div class="stat-card">
+
                     <strong>2</strong>
+
                     <span>Feature Models</span>
+
                 </div>
 
                 <div class="stat-card">
+
                     <strong>5</strong>
-                    <span>Results per Query</span>
+
+                    <span>Maximum Results per Object</span>
+
                 </div>
 
             </div>
 
         </section>
 
+
+        <!-- System Workflow -->
         <section class="information-card">
 
             <h2>System Workflow</h2>
@@ -634,36 +800,48 @@
             <div class="workflow">
 
                 <div>Image / Text Input</div>
+
                 <span>&darr;</span>
 
                 <div>Input Validation and Preprocessing</div>
+
                 <span>&darr;</span>
 
                 <div>ResNet50 / CLIP Feature Extraction</div>
+
                 <span>&darr;</span>
 
                 <div>L2 Normalization</div>
+
                 <span>&darr;</span>
 
                 <div>FAISS Flat / HNSW Search</div>
+
                 <span>&darr;</span>
 
                 <div>Filtering and Ranking</div>
+
                 <span>&darr;</span>
 
-                <div>Top-5 Similar Products</div>
+                <div>
+                    Top-5 Similar Products per Object or Query
+                </div>
 
             </div>
 
             <p>
+
                 Keyword-based text search uses product metadata
                 instead of image embeddings. Multiple-object search
                 uses Grounding DINO and CLIP before individual
                 product retrieval.
+
             </p>
 
         </section>
 
+
+        <!-- Technologies -->
         <section class="information-card">
 
             <h2>Technologies Used</h2>
@@ -689,10 +867,20 @@
 
     </main>
 
+
+    <!-- Footer -->
     <footer>
-        <p>Visual Product Similarity Search Engine</p>
-        <small>Powered by ResNet50, CLIP and FAISS</small>
+
+        <p>
+            Visual Product Similarity Search Engine
+        </p>
+
+        <small>
+            Powered by ResNet50, CLIP and FAISS
+        </small>
+
     </footer>
 
 </body>
+
 </html>

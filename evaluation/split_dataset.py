@@ -1,7 +1,50 @@
+import hashlib
 import json
+from collections import defaultdict
 import pandas as pd
 
 from config import METADATA_PATH, GALLERY_IDS_PATH, TEST_IDS_PATH
+
+
+def evaluation_split(metadata, gallery_ids, test_ids, image_dir):
+    """Clean the historical split in memory, keeping gallery photos first."""
+    from feature_extraction.embeddings import resolve_image_dir, resolve_image_path
+
+    if gallery_ids & test_ids or gallery_ids | test_ids != set(metadata.index):
+        raise ValueError("Expected disjoint splits covering the metadata.")
+
+    root = resolve_image_dir(image_dir)
+    by_size = defaultdict(list)
+    for pid, filename in metadata["image_path"].items():
+        path = resolve_image_path(root, filename)
+        by_size[path.stat().st_size].append((pid, path))
+
+    # Only files of equal length can be byte-identical.
+    groups = defaultdict(list)
+    for files in by_size.values():
+        if len(files) > 1:
+            for pid, path in files:
+                with path.open("rb") as stream:
+                    groups[hashlib.sha256(stream.read()).digest()].append(pid)
+
+    excluded = set()
+    leaked = conflicts = 0
+    for ids in groups.values():
+        if len(ids) < 2:
+            continue
+        gallery = gallery_ids.intersection(ids)
+        if gallery:
+            leaked += len(ids) - len(gallery)
+        # Do not pick a ground truth arbitrarily for conflicting annotations.
+        if metadata.loc[ids, ["category", "color"]].nunique(dropna=False).gt(1).any():
+            conflicts += 1
+            excluded.update(ids)
+        else:
+            excluded.update(set(ids) - {min(gallery or ids)})
+
+    print("Test photos also in gallery:", leaked)
+    print("Conflicting photo groups excluded:", conflicts)
+    return gallery_ids - excluded, test_ids - excluded
 
 
 def split_dataset():

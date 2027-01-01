@@ -3,7 +3,6 @@ from io import BytesIO
 
 import requests
 from dotenv import load_dotenv
-from PIL import Image
 
 from config import BASE_DIR, TOP_K
 

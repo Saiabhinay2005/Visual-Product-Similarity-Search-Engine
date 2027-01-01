@@ -1,24 +1,62 @@
-# Python cache
+# Python caches and test output
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # Virtual environments
 .venv/
 venv/
+env/
+
+# Local configuration and credentials
+.env
+.env.*
+.envrc
+*.env
+.secrets/
+secrets/
+secrets.json
+credentials.json
+kaggle.json
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Temporary files and logs
+*.tmp
+*.temp
+*.swp
+*~
+*.log
+/tmp/
+/temp/
+.DS_Store
+Thumbs.db
 
 # Raw dataset images
 data/images/
 data/data/
+/reports/dataset_report.json
+/reports/image_validation_report.csv
+/reports/data_cleaning_report.txt
 
 # Generated embeddings and FAISS indexes
 outputs/*/*.npy
 outputs/*/*.faiss
 outputs/*/*.index
 
-# Model weights
+# Local model weights and training artifacts
+/weights/
 *.pth
 *.pt
-
-# Environment variables
-.env
+*.safetensors
+/trained/
+/clip_training.zip

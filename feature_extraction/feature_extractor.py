@@ -67,18 +67,22 @@ class FeatureExtractor:
 
         return self.extract_batch([image])[0]
 
-    @torch.inference_mode()
     def extract_text(self, text: str) -> np.ndarray:
+        return self.extract_text_batch([text])[0]
+
+    @torch.inference_mode()
+    def extract_text_batch(self, texts: list[str]) -> np.ndarray:
 
         if self.model_name != "clip":
             raise ValueError("Text extraction requires CLIP.")
 
-        if not text.strip():
+        if not texts or any(not text.strip() for text in texts):
             raise ValueError("Enter a text query.")
 
         # Tokenize text and generate its embedding
         inputs = self.processor(
-            text=[text],
+            text=texts,
+            padding=True,
             return_tensors="pt",
             truncation=True
         ).to(self.device)
@@ -88,4 +92,4 @@ class FeatureExtractor:
         if not isinstance(features, torch.Tensor):
             features = features.pooler_output
 
-        return features.cpu().numpy().astype(np.float32)[0]
+        return features.cpu().numpy().astype(np.float32)

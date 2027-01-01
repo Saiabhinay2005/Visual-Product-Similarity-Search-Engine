@@ -8,6 +8,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 from sklearn.metrics import confusion_matrix, accuracy_score
+from evaluation.split_dataset import evaluation_split
 
 from config import (
     BASE_DIR,
@@ -132,7 +133,7 @@ def save_confusion_matrix(
     plt.close(fig)
 
 
-def evaluate(model_name="resnet50"):
+def evaluate(model_name="resnet50", image_dir=None):
 
     # Load embeddings and mapping for the selected model
     embeddings, product_mapping = load_embeddings(model_name)
@@ -148,7 +149,8 @@ def evaluate(model_name="resnet50"):
     if gallery_ids & test_ids:
         raise ValueError("Gallery and testing products overlap.")
 
-    if gallery_ids | test_ids != set(product_mapping.values()):
+    if (gallery_ids | test_ids != set(product_mapping.values())
+            or len(gallery_ids) + len(test_ids) != len(embeddings)):
         raise ValueError("Dataset split and product mapping mismatch.")
 
     if not gallery_ids or not test_ids:
@@ -163,7 +165,11 @@ def evaluate(model_name="resnet50"):
     if not metadata.index.is_unique:
         raise ValueError("Duplicate product IDs in metadata.")
 
+    gallery_ids, test_ids = evaluation_split(metadata, gallery_ids, test_ids, image_dir)
+    if not gallery_ids or not test_ids:
+        raise ValueError("No usable gallery or test images after deduplication.")
     categories = metadata["category"].to_dict()
+    colors = metadata["color"].fillna("Unknown").to_dict()
 
     # Identify gallery and test embedding rows
     gallery_rows = [
@@ -192,6 +198,8 @@ def evaluate(model_name="resnet50"):
 
     # Count relevant gallery products in each category
     category_counts = Counter(gallery_categories)
+    gallery_colors = [colors[product_mapping[str(i)]] for i in gallery_rows]
+    color_counts = {"flat": Counter(), "hnsw": Counter()}
 
     del embeddings
 
@@ -272,6 +280,15 @@ def evaluate(model_name="resnet50"):
             for idx in hnsw_indices[0]
             if idx >= 0
         ]
+
+        # Exact metadata agreement over pairs with two known color labels.
+        color = colors[product_mapping[str(test_rows[i])]]
+        if color != "Unknown":
+            for name, ids in (("flat", flat_ids), ("hnsw", hnsw_ids)):
+                color_counts[name].update(
+                    gallery_colors[idx] == color for idx in ids
+                    if gallery_colors[idx] != "Unknown"
+                )
 
         # Get Top-1 predicted categories
         flat_predictions.append(
@@ -379,8 +396,28 @@ def evaluate(model_name="resnet50"):
         labels.append("No Result")
 
     # Create model-specific evaluation output directory
-    output_dir = BASE_DIR / "benchmark" / model_name / "evaluation"
+    output_dir = BASE_DIR / "benchmark" / "duplicate_aware" / model_name / "evaluation"
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    results = {
+        "model": model_name, "dimensions": test_embeddings.shape[1], "k": k,
+        "gallery": len(gallery_ids), "queries": len(test_ids),
+        "queries_without_gallery_category": sum(category_counts[c] == 0 for c in test_categories),
+        "ann_recall_at_k": np.mean(ann_recall),
+    }
+    for name, accuracy, precision, recall, avg, p95 in (
+        ("flat", flat_accuracy, flat_precision, flat_recall, flat_avg, flat_p95),
+        ("hnsw", hnsw_accuracy, hnsw_precision, hnsw_recall, hnsw_avg, hnsw_p95),
+    ):
+        counts = color_counts[name]
+        pairs = sum(counts.values())
+        results[name] = {
+            "top1_category": accuracy, "precision_at_k": np.mean(precision),
+            "recall_at_k": np.mean(recall), "mean_ms": avg, "p95_ms": p95,
+            "known_color_pairs": pairs, "color_matches": counts[True],
+            "color_agreement": counts[True] / pairs if pairs else None,
+        }
+    (output_dir / "metrics.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
     # Save Flat confusion matrix
     save_confusion_matrix(
@@ -417,6 +454,7 @@ if __name__ == "__main__":
         default="resnet50"
     )
 
+    parser.add_argument("--image-dir", help="Local catalogue images for duplicate checks")
     args = parser.parse_args()
 
-    evaluate(args.model)
+    evaluate(args.model, args.image_dir)

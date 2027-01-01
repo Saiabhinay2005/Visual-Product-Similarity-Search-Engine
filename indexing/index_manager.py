@@ -121,6 +121,31 @@ def load_index(path, embedding_dim=EMBEDDING_DIM):
     return index
 
 
+def search_candidates(indexes, query, mode, candidate_k, eligible_ids=None):
+    """Yield ranked candidates and the index that actually supplied them."""
+    flat = indexes["flat"]
+    if eligible_ids is not None:
+        # HNSW can miss eligible vectors even when asked for the whole index.
+        ids = np.asarray(eligible_ids, dtype=np.int64)
+        if ids.size:
+            params = faiss.SearchParameters(sel=faiss.IDSelectorArray(ids))
+            scores, indices = flat.search(query, ids.size, params=params)
+            yield "flat", zip(scores[0], indices[0])
+        return
+
+    if not flat.ntotal:
+        return
+
+    k = min(candidate_k, flat.ntotal)
+    scores, indices = indexes[mode].search(query, k)
+    yield mode, zip(scores[0], indices[0])
+
+    # Only pay for a full exact search if the caller still needs results.
+    if mode == "hnsw" or k < flat.ntotal:
+        scores, indices = flat.search(query, flat.ntotal)
+        yield "flat", zip(scores[0], indices[0])
+
+
 def main():
 
     parser = argparse.ArgumentParser()

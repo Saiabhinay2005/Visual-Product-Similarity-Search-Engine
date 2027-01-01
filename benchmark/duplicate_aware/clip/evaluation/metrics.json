@@ -1,0 +1,29 @@
+{
+  "model": "clip",
+  "dimensions": 512,
+  "k": 5,
+  "gallery": 34972,
+  "queries": 8638,
+  "queries_without_gallery_category": 0,
+  "ann_recall_at_k": 0.998587636026858,
+  "flat": {
+    "top1_category": 0.8682565408659412,
+    "precision_at_k": 0.8284788145404028,
+    "recall_at_k": 0.010896875491314637,
+    "mean_ms": 2.2521672493790135,
+    "p95_ms": 2.9009899793891236,
+    "known_color_pairs": 34828,
+    "color_matches": 15507,
+    "color_agreement": 0.4452452050074653
+  },
+  "hnsw": {
+    "top1_category": 0.8684880759435054,
+    "precision_at_k": 0.8285019680481592,
+    "recall_at_k": 0.010854369304414286,
+    "mean_ms": 0.3443873933653694,
+    "p95_ms": 0.47716002445667965,
+    "known_color_pairs": 34832,
+    "color_matches": 15514,
+    "color_agreement": 0.44539503904455674
+  }
+}

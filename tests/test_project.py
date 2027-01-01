@@ -4,7 +4,7 @@ from preprocessing import image_input
 from retrieval import similarity_search as ss
 from pathlib import Path
 from io import BytesIO
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, MagicMock
 
 from PIL import Image
 
@@ -13,12 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from preprocessing.dataset import load_metadata, inspect_dataset, validate_images, clean_metadata, save_metadata, prepare_dataset
 from preprocessing.image_input import validate_image_file, download_image, load_image, validate_image_url
 from preprocessing.preprocess import prepare_image, preprocess_image
+from preprocessing.object_detection import ObjectDetector, _prepare_product_boxes
 from config import IMAGE_SIZE, EMBEDDING_DIM, HNSW_EF_CONSTRUCTION, HNSW_EF_SEARCH, HNSW_M
 from feature_extraction.feature_extractor import FeatureExtractor
 from feature_extraction.embeddings import generate_embeddings, load_products, resolve_image_path, save_outputs, validate_embeddings
 from feature_extraction.normalize_embeddings import l2_normalize
 from indexing.index_manager import build_flat_index, build_hnsw_index, save_index, load_index
 from evaluation.evaluation import precision_at_k, recall_at_k, hnsw_recall_at_k
+from evaluation.split_dataset import evaluation_split
 
 
 # Dataset tests
@@ -429,6 +431,163 @@ def test_consistent_preprocessing():
     assert torch.equal(first, second)
 
 
+# Shoe grouping and partial detections
+
+def test_overlapping_shoes_with_uneven_background():
+    image = Image.new('RGB', (120, 90), (200, 200, 200))
+    image.paste('black', (0, 0, 16, 90))
+    left = dict(original_label='shoes', box=[0, 0, 80, 90], detection_confidence=0.7)
+    right = dict(original_label='shoes', box=[35, 0, 120, 90], detection_confidence=0.6)
+    objects = [right, left]
+    _prepare_product_boxes(image, objects, 32)
+    assert len(objects) == 1
+    assert objects[0]['box'] == right['box']
+    assert objects[0]['source_detections'] == [left, right]
+    assert objects[0]['detection_confidence'] == right['detection_confidence']
+
+
+def test_side_by_side_shoes_use_full_pair_crop():
+    objects = [dict(original_label='shoes', box=[x, 0, x + 60, 100],
+                    detection_confidence=0.7) for x in (0, 70)]
+    _prepare_product_boxes(Image.new('RGB', (130, 100), 'white'), objects, 32)
+    assert [obj['box'] for obj in objects] == [[0, 0, 130, 100]]
+
+
+@pytest.mark.parametrize('garment', ['jeans', 'trousers', 'jeans trousers'])
+def test_wide_stance_uses_one_shoe_crop(garment):
+    pants = dict(original_label=garment, box=[30, 0, 210, 150])
+    left = dict(original_label='shoes', box=[0, 100, 60, 200], detection_confidence=0.7)
+    right = dict(original_label='shoes', box=[180, 127, 240, 202], detection_confidence=0.8)
+    objects = [right, pants, left]
+    _prepare_product_boxes(Image.new('RGB', (240, 220), 'white'), objects, 32)
+    assert objects == [pants, dict(left, source_detections=[left, right])]
+    assert pants['box'] == [30, 0, 210, 150]
+
+
+@pytest.mark.parametrize('pants_boxes,right_box,color', [
+    ([], [180, 100, 240, 200], 'white'),  # No garment
+    ([[30, 0, 90, 150], [150, 0, 210, 150]], [180, 100, 240, 200], 'white'),
+    ([[30, 0, 210, 90]], [180, 100, 240, 200], 'white'),  # Hem above the shoes
+    ([[30, 0, 210, 150]], [180, 100, 240, 180], 'white'),  # Uneven soles
+    ([[30, 0, 210, 150]], [180, 100, 220, 200], 'white'),  # Width mismatch
+    ([[30, 0, 210, 150]], [180, 100, 240, 200], 'black'),  # Color mismatch
+])
+def test_wide_stance_requires_shared_garment_and_matching_shoes(pants_boxes, right_box, color):
+    image = Image.new('RGB', (240, 220), 'white')
+    image.paste(color, tuple(right_box))
+    objects = [dict(original_label='jeans', box=box) for box in pants_boxes]
+    objects.extend(dict(original_label='shoes', box=box, detection_confidence=0.7)
+                   for box in ([0, 100, 60, 200], right_box))
+    _prepare_product_boxes(image, objects, 32)
+    assert len(objects) == len(pants_boxes) + 2
+
+
+@pytest.mark.parametrize('start,color,trim', [
+    (100, (65, 54, 50), None),  # Dark brown versus neutral grey
+    (100, (60, 60, 60), 'white'),  # Same median with contrasting trim
+    (60, (60, 60, 60), 'white'),  # Lightly overlapping, different trim
+])
+def test_different_shoes_remain_separate(start, color, trim):
+    image = Image.new('RGB', (start + 80, 80), (60, 60, 60))
+    image.paste(color, (start, 0, start + 80, 80))
+    if trim:
+        image.paste(trim, (start + 64, 0, start + 80, 80))
+    objects = [dict(original_label='shoes', box=[x, 0, x + 80, 80],
+                    detection_confidence=0.6) for x in (0, start)]
+    _prepare_product_boxes(image, objects, 32)
+    assert len(objects) == 2
+
+
+@pytest.mark.parametrize('box,clip_agrees,neighbor_score,expected', [
+    ([170, 15, 200, 105], False, 0.8, 1),  # Unsupported edge fragment
+    ([170, 15, 200, 105], True, 0.8, 2),   # CLIP confirms the partial shoe
+    ([170, 15, 200, 105], False, 0.4, 2),  # Weaker neighbor
+    ([160, 15, 190, 105], False, 0.8, 2),  # Interior crop
+    ([150, 15, 200, 105], False, 0.8, 2),  # Broad crop
+    ([0, 15, 30, 105], False, 0.8, 2),    # Little overlap
+])
+def test_partial_shoe_requires_combined_evidence(box, clip_agrees, neighbor_score, expected):
+    detector = ObjectDetector.__new__(ObjectDetector)
+    detector.model = Mock()
+    detector.processor = MagicMock()
+    detector.device, detector.text = 'cpu', 'shoes. belt. wristwatch.'
+    detector.categories = ['shoes', 'belt', 'wristwatch']
+    detector.related_categories = []
+    detector.text_embeddings = np.eye(3, dtype=np.float32)
+    detector.processor.post_process_grounded_object_detection.return_value = [dict(
+        boxes=torch.tensor([[20, 10, 190, 110], box], dtype=torch.float32),
+        scores=torch.tensor([neighbor_score, 0.5]), text_labels=['shoes', 'shoes']
+    )]
+    detector.clip = Mock()
+    detector.clip.model.config.vision_config.patch_size = 16
+    # A slight independent disagreement is reversed by the normal DINO preference.
+    detector.clip.extract_batch.side_effect = lambda crops: [
+        [1, 0, 0] if crop.width == 170 or clip_agrees else [1, 1.01, 0] for crop in crops
+    ]
+    objects = detector.detect(Image.new('RGB', (200, 120)))
+    assert len(objects) == expected
+    assert all(obj['label'] == 'shoes' for obj in objects)
+    assert (box in [obj['box'] for obj in objects]) == (expected == 2)
+
+
+@pytest.mark.parametrize('proposal,expected', [
+    ('hat', ['hat']),
+    ('hat belt', ['hat', 'belt']),
+])
+def test_hat_requires_independent_clip_agreement(proposal, expected):
+    from config import DETECTION_CATEGORIES, DETECTION_CATEGORY_MAP
+
+    assert DETECTION_CATEGORY_MAP['hat'] == ['Hat', 'Caps']
+    detector = ObjectDetector.__new__(ObjectDetector)
+    detector.categories = DETECTION_CATEGORIES
+    detector.text = '. '.join(detector.categories) + '.'
+    detector.device, detector.related_categories = 'cpu', []
+    detector.model, detector.processor, detector.clip = Mock(), MagicMock(), Mock()
+    detector.processor.post_process_grounded_object_detection.return_value = [dict(
+        boxes=torch.tensor([[0., 0., 80., 80.], [100., 0., 180., 80.]]),
+        scores=torch.tensor([0.8, 0.7]), text_labels=['hat', proposal]
+    )]
+    detector.clip.model.config.vision_config.patch_size = 32
+    detector.text_embeddings = np.eye(len(detector.categories), dtype=np.float32)
+    hat = detector.text_embeddings[detector.categories.index('hat')]
+    belt = detector.text_embeddings[detector.categories.index('belt')]
+    # The second crop would become a hat if the DINO bonus were applied first.
+    detector.clip.extract_batch.return_value = [hat, hat + 1.01 * belt]
+    objects = detector.detect(Image.new('RGB', (180, 80)))
+    assert [obj['label'] for obj in objects] == expected
+
+
+def test_scarf_verification_and_selective_garment_padding():
+    from config import DETECTION_CATEGORIES, DETECTION_CATEGORY_MAP
+
+    clip = Mock()
+    clip.model.config.vision_config.patch_size = 32
+    clip.extract_text_batch.side_effect = lambda prompts: np.eye(len(prompts))
+    with patch('preprocessing.object_detection.AutoProcessor'), \
+            patch('preprocessing.object_detection.AutoModelForZeroShotObjectDetection'):
+        detector = ObjectDetector(clip)
+    assert detector.text == '. '.join(DETECTION_CATEGORIES) + '.'
+    assert 'scarf' not in detector.text
+    assert DETECTION_CATEGORY_MAP['scarf'] == ['Scarves']
+
+    boxes = [[0, 0, 180, 60], [200, 0, 260, 180], [300, 0, 360, 180]]
+    detector.processor.post_process_grounded_object_detection.return_value = [dict(
+        boxes=torch.tensor(boxes, dtype=torch.float32), scores=torch.tensor([0.8, 0.7, 0.6]),
+        text_labels=['skirt', 'shirt t - shirt', 'shirt']
+    )]
+    expected = ['scarf', 'shirt', 'shirt']
+    clip.extract_batch.return_value = [
+        detector.text_embeddings[detector.categories.index(label)] for label in expected
+    ]
+    cache = {}
+    objects = detector.detect(Image.new('RGB', (360, 180)), cache)
+    assert [obj['label'] for obj in objects] == expected
+    assert [crop.size for crop in clip.extract_batch.call_args.args[0]] == [
+        (180, 60), (IMAGE_SIZE, IMAGE_SIZE), (60, 180)
+    ]
+    assert set(cache) == {tuple(boxes[0]), tuple(boxes[2])}
+
+
 # Feature Extractor tests
 
 @pytest.fixture(scope='module')
@@ -694,6 +853,68 @@ def test_product_mapping(search_engine):
     assert results[0]['category'] == 'Shoes'
     assert results[0]['image_path'] == '0.jpg'
 
+def test_filtered_ranking_keeps_best_variant(search_engine, tmp_path, monkeypatch):
+    search_engine.image_dir = tmp_path
+    search_engine.metadata.loc['2':, 'category'] = 'Shirts'
+    search_engine.metadata.loc[['0', '1'], 'product_name'] = ['Blue Shoe', ' blue shoe ']
+    search_engine.metadata = search_engine.metadata.iloc[::-1]
+    Image.new('RGB', (32, 32), 'red').save(tmp_path / '0.jpg')
+    blue = Image.new('RGB', (32, 32), 'blue')
+    blue.save(tmp_path / '1.jpg')
+    query = np.zeros(EMBEDDING_DIM, dtype=np.float32)
+    query[:2] = [0.8, 0.6]
+    monkeypatch.setattr(search_engine.extractor, 'extract', lambda image: query)
+
+    results = search_engine.search(blue, category='Shoes', mode='hnsw', top_k=1)
+
+    assert results[0]['retrieval_mode'] == 'flat'
+    assert results[0]['product_id'] == '1'
+    assert np.isclose(results[0]['cosine_similarity'], 0.6)
+    assert search_engine.search(blue, category='Belts') == []
+
+@pytest.mark.parametrize('model', ['resnet50', 'clip'])
+def test_exact_photo_duplicates_and_backfill(model, search_engine, tmp_path, monkeypatch):
+    from retrieval import clip_search
+
+    engine = search_engine
+    module = ss
+    if model == 'clip':
+        module = clip_search
+        engine = clip_search.CLIPSearch.__new__(clip_search.CLIPSearch)
+        engine.metadata = search_engine.metadata
+        engine.product_mapping = search_engine.product_mapping
+        engine.indexes = search_engine.indexes
+        engine.extract_query_embedding = Mock(return_value=(None, None, None))
+    engine.image_dir = tmp_path
+    for i in range(7):
+        photo = Image.new('RGB', (32, 32), (50 + i, 100, 150))
+        photo.putpixel((0, 0), (255, 255, 255))
+        photo.save(tmp_path / f'{i}.jpg', format='PNG')
+    # A renamed copy must not reserve the name of a different photo.
+    (tmp_path / '1.jpg').write_bytes((tmp_path / '0.jpg').read_bytes())
+    engine.metadata.loc[['1', '2'], 'product_name'] = ['Alias', ' alias ']
+    engine.metadata.loc[['3', '4'], 'product_name'] = ['Shared', 'SHARED']
+    # The fifth distinct result is beyond the initial 25 candidates.
+    candidates = [(0.99 - i * 0.01, i) for i in range(6)] + [(0.90, 1)] * 19 + [(0.89, 6)]
+    monkeypatch.setattr(module, 'search_candidates', lambda *args: [('flat', iter(candidates))])
+    results = engine.search(photo, top_k=5)
+    assert [p['product_id'] for p in results] == ['0', '2', '3', '5', '6']
+
+
+def test_photo_digest_cache_invalidates_on_change(tmp_path):
+    import hashlib
+    from retrieval import photo_digest
+
+    path = tmp_path / 'photo.jpg'
+    path.write_bytes(b'first')
+    assert photo_digest(path, 1) == hashlib.sha256(b'first').digest()
+    hits = photo_digest.cache_info().hits
+    photo_digest(path, 1)
+    assert photo_digest.cache_info().hits == hits + 1
+    path.write_bytes(b'other')
+    assert photo_digest(path, 2) == hashlib.sha256(b'other').digest()
+
+
 def test_invalid_mode(search_engine):
     image = Image.new('RGB', (224, 224))
     with pytest.raises(ValueError):
@@ -710,6 +931,20 @@ def test_invalid_embedding(search_engine, monkeypatch):
     image = Image.new('RGB', (224, 224))
     with pytest.raises(ValueError):
         search_engine.search(image)
+
+def test_evaluation_split_uses_photo_content(tmp_path):
+    # Same length, different bytes. A spans both splits, B repeats in test.
+    metadata = pd.DataFrame({
+        "image_path": list("abcdefghij"),
+        "category": ["Shoes"] * 7 + ["Belts", "Shoes", "Shoes"],
+        "color": ["blue"] * 9 + ["red"],
+    }, index=list("abcdefghij"))
+    for name, content in zip(metadata.index, b"AAABBCDDEE"):
+        (tmp_path / name).write_bytes(bytes([content]))
+    gallery, queries = set("bcgi"), set("adefhj")
+    assert evaluation_split(metadata, gallery, queries, tmp_path) == ({"b"}, {"d", "f"})
+    assert gallery == set("bcgi") and queries == set("adefhj")
+
 
 def test_precision():
     assert precision_at_k(4, 5) == 0.8

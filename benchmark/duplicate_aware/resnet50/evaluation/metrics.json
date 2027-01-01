@@ -1,0 +1,29 @@
+{
+  "model": "resnet50",
+  "dimensions": 2048,
+  "k": 5,
+  "gallery": 34972,
+  "queries": 8638,
+  "queries_without_gallery_category": 0,
+  "ann_recall_at_k": 0.9990507061819864,
+  "flat": {
+    "top1_category": 0.8500810372771475,
+    "precision_at_k": 0.8076406575596202,
+    "recall_at_k": 0.010695069073050066,
+    "mean_ms": 24.757690831019552,
+    "p95_ms": 32.374074976542026,
+    "known_color_pairs": 34786,
+    "color_matches": 12321,
+    "color_agreement": 0.35419421606393375
+  },
+  "hnsw": {
+    "top1_category": 0.8493864320444547,
+    "precision_at_k": 0.807409122482056,
+    "recall_at_k": 0.010667445332279967,
+    "mean_ms": 0.6303938295958836,
+    "p95_ms": 0.953845036565326,
+    "known_color_pairs": 34783,
+    "color_matches": 12318,
+    "color_agreement": 0.35413851594169565
+  }
+}
