@@ -386,15 +386,14 @@ try {
 
 Priorities are to collect independent bounding-box annotations and blinded relevance ratings, improve difficult crops and near-duplicate handling, and reduce CPU detection latency while retaining small-object accuracy. Live recovery, online provider behavior and deployment security need separate validation.
 
-## Team contributions
+## Team Members
 
-The repository history records the following contributions across the project branches.
+This project was developed collaboratively as part of the
+C-DAC Post Graduate Certificate Programme in Artificial Intelligence.
 
-| Contributor | Work |
-|---|---|
-| Sai Abhinay | Project integration, FAISS indexing, multimodal retrieval, ranking, model comparison and V2 application |
-| Onkar Dudhale | Dataset management, image input validation, React frontend, authentication and password reset implementation |
-| Manoj Kumar Cherukuri | Image preprocessing, feature extraction and early index building |
-| Hariom Gurjar | Embedding generation, normalization and tests |
-| Sriman (`SRIMAN2004`) | Similarity search and retrieval evaluation |
-| `raokeshava34-svg` | Early application, feature and web interface files |
+- Banka Sriman Narayana Reddy
+- Cherukuri Manoj Kumar
+- Hariom Gurjar
+- Onkar Dudhale
+- Patchigolla Sai Abhinay
+- Sarvade Keshava Rao
