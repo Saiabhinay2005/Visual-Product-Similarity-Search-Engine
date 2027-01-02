@@ -6,7 +6,7 @@ VisualFind searches **44,434 fashion products across 142 categories** using an i
 
 > **Version guide**
 >
-> `refactor/project-structure` is the verification branch for the authenticated React application, based on `feature/auth-integration` (commit `4f054f5`). It uses PostgreSQL and requires login for search. The earlier `feature/version-2` (commit `57c8064`) serves the Jinja dashboard without login and uses the old directory layout.
+> `main` contains the latest authenticated React application with the reorganized project structure. It uses PostgreSQL and requires login for search. The earlier `feature/version-2` (commit `57c8064`) serves the Jinja dashboard without login and uses the old directory layout.
 
 ## Problem and objectives
 
@@ -150,9 +150,9 @@ These steps describe how the existing assets were produced. **Skip them for norm
 
 Use PowerShell. Install [Git for Windows](https://gitforwindows.org/), [Git LFS](https://git-lfs.com/), [Python 3.12](https://www.python.org/downloads/windows/) with the Windows launcher, [Node.js 22](https://nodejs.org/en/download) with npm and [Docker Desktop](https://www.docker.com/products/docker-desktop/). Start Docker Desktop in Linux container mode. Docker runs PostgreSQL only. Python and Node run on Windows.
 
-### 1. Get the verification branch
+### 1. Clone the repository
 
-The commands below require the restructured files to be committed and published. If the branch is unavailable on GitHub, obtain the complete verification checkout from the team. A clone cannot include uncommitted moves. **After the merge to `main`, replace `--branch refactor/project-structure` with `--branch main` in the clone command.**
+Clone the main branch and download the required Git LFS assets using the commands below.
 
 ```powershell
 git --version
@@ -161,8 +161,7 @@ py -3.12 --version
 node --version
 npm.cmd --version
 docker version
-
-git clone --branch refactor/project-structure https://github.com/Saiabhinay2005/Visual-Product-Similarity-Search-Engine.git
+git clone --branch main https://github.com/Saiabhinay2005/Visual-Product-Similarity-Search-Engine.git
 Set-Location Visual-Product-Similarity-Search-Engine
 git branch --show-current
 git lfs pull
