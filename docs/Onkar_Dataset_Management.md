@@ -2,7 +2,7 @@
 
 Project: Visual Product Similarity Search Engine  
 Module Owner: Onkar  
-Modules: dataset.py, image_input.py
+Modules: [dataset.py](../backend/preprocessing/dataset.py), [image_input.py](../backend/preprocessing/image_input.py)
 
 ## 1. Overview
 
@@ -20,10 +20,11 @@ My responsibilities include:
 
 ## 2. Dataset Information
 
-Input metadata: data/data.csv  
-Image directory: data/images/
+Input metadata: [data/data.csv](../data/data.csv)
 
-Dataset inspection results:
+Image directory: `data/images/` (local). The application also accepts `data/data/` or a KaggleHub dataset directory.
+
+Original dataset inspection results:
 
 | Metric | Result |
 | --- | ---: |
@@ -32,6 +33,8 @@ Dataset inspection results:
 | Duplicate images detected | 0 |
 | Valid images | 44,441 |
 | Invalid images | 0 |
+
+The original duplicate check counted repeated filenames. The later [duplicate-aware evaluation](../benchmark/duplicate_aware/REPORT.md) checked file bytes and found identical photographs under different filenames. The original counts below describe metadata cleaning.
 
 ## 3. Dataset Cleaning (dataset.py)
 
@@ -79,20 +82,14 @@ The validation results are saved in a CSV report.
 
 | File | Purpose |
 | --- | --- |
-| trained/metadata.csv | Final cleaned product metadata |
+| [outputs/metadata.csv](../outputs/metadata.csv) | Final cleaned product metadata (originally `trained/metadata.csv`) |
 | reports/dataset_report.json | Dataset inspection statistics |
 | reports/image_validation_report.csv | Image validation results |
 | reports/data_cleaning_report.txt | Metadata cleaning summary |
 
 ### Final Metadata Columns
 
-The cleaned metadata contains:
-
-- product_id
-- product_name
-- catego
-- image_pa
-The image_path field stores only the image filename, such as 3238.jpg, so downstream modules can combine it with the data/images/ directory.
+The current metadata contains `product_id`, `product_name`, `category`, `image_path`, `description`, `color` and `gender`. The `image_path` field stores only the filename, such as `3238.jpg`, so downstream modules can resolve it against the local image directory.
 
 ## 6. Image Input Validation (image_input.py)
 
@@ -130,7 +127,7 @@ Loads an image from the supported input source.
 
 ## 7. Unit Testing
 
-Unit tests were created for both assigned modules.
+The original module tests are listed below under their historical filenames. The integrated suite now includes the dataset and image-input checks in [tests/test_project.py](../tests/test_project.py).
 
 | Test file | Tests passed |
 | --- | ---: |
@@ -138,19 +135,11 @@ Unit tests were created for both assigned modules.
 | tests/test_image_input.py | 22 |
 | Total | 46 |
 
-Final test result: 46 passed, 0 failed.
+Original module test result: 46 passed, 0 failed.
 
 ## 8. Integration with Other Modules
 
-The cleaned metadata is saved at:
-
-trained/metadata.csv
-
-The downstream preprocessing and feature extraction module can use this metadata to locate product images from:
-
-data/images/
-
-The image input validation module can be integrated with the application layer to validate uploaded images and image URLs before further processing.
+The [embedding utilities](../backend/feature_extraction/embeddings.py) use `outputs/metadata.csv` to locate product images. The [FastAPI application](../backend/app.py) uses the image input module to validate uploads and public image URLs before further processing.
 
 This module does not perform feature extraction, embeddings generation, FAISS indexing or similarity search.
 
@@ -160,4 +149,4 @@ The dataset management and image input validation modules have been implemented 
 
 The full dataset run processed 44,441 records, validated all images successfully, and generated a cleaned metadata file containing 44,434 records.
 
-All 46 unit tests passed successfully.
+All 46 original module tests passed successfully.

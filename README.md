@@ -1,8 +1,20 @@
-# Visual Product Similarity Search Engine
+# VisualFind: Visual Product Similarity Search Engine
 
-Search **44,434 fashion products across 142 categories** with an image, text, or both. The project aims to find visually and semantically relevant products, handle several items in a single outfit, and show how each recommendation was ranked. It also compares exact and approximate retrieval using saved evaluation results.
+VisualFind searches **44,434 fashion products across 142 categories** using an image, a description or both. Upload an outfit to get separate recommendations for individual products, or describe a product to search the catalogue without a photo.
 
-[First-time Windows setup](#first-time-windows-setup) · [Daily startup](#daily-startup) · [API](#api) · [Evaluation](#evaluation) · [Testing](#testing) · [Known limitations](#known-limitations)
+[Windows setup](#first-time-windows-setup) · [Daily startup](#daily-startup) · [Usage](#usage) · [API](#api) · [Evaluation](#evaluation) · [Testing](#testing) · [Team](#team-contributions)
+
+> **Version guide**
+>
+> `refactor/project-structure` is the verification branch for the authenticated React application, based on `feature/auth-integration` (commit `4f054f5`). It uses PostgreSQL and requires login for search. The earlier `feature/version-2` (commit `57c8064`) serves the Jinja dashboard without login and uses the old directory layout.
+
+## Problem and objectives
+
+A shopper may recognize a product without knowing its catalogue name. A full outfit also contains several items, so a single whole-image match can return the wrong product. VisualFind aims to:
+
+- Identify individual products and retrieve up to five matches for each.
+- Combine visual and textual evidence while respecting catalogue filters.
+- Explain recommendations and compare retrieval quality and latency on a consistent test set.
 
 ## Features
 
@@ -12,7 +24,7 @@ Register, log in and log out through the React interface. The app restores the s
 |---|---|---|
 | Image upload or public image URL | Image similarity with color reranking | Image embedding similarity |
 | Text | Keyword matching on product name, category, and description | Semantic text-to-image retrieval |
-| Image and text | Select CLIP for combined search | Equal-weight combination of normalized image and text embeddings |
+| Image and text | Dashboard switches to CLIP | Equal-weight combination of normalized image and text embeddings |
 
 - Use the same local image search for one product or a full outfit. The browser enables automatic detection for uploads, image URLs and combined queries. Each detected product group receives up to five matches. If detection finds nothing, the app searches the whole image.
 - Filter by category, color, or gender. A manual category narrows the matching crops. If none qualifies, the app searches the whole image with that category.
@@ -23,44 +35,79 @@ Register, log in and log out through the React interface. The app restores the s
 
 The dashboard includes searchable categories, upload and URL previews, a reset button, group-specific product details and an About page. Online results can include an image, store, price and external product link. The online path sends one query to the provider per search, without expanding it into per-object requests.
 
-## Architecture
+## System architecture
 
-| Layer | Implementation |
+```mermaid
+flowchart LR
+    UI["React dashboard"] -->|Credentialed HTTP| API["FastAPI"]
+    Legacy["Jinja dashboard"] --> API
+    API --> Auth["JWT and SQLAlchemy"]
+    Auth --> DB[("PostgreSQL")]
+    API --> Search["Local search"]
+    Search --> Vision["Grounding DINO, CLIP and ResNet50"]
+    Search --> Catalog["Catalogue images and metadata"]
+    Search --> Index["FAISS indexes and product mappings"]
+    API --> Reports["Saved metrics and confusion matrices"]
+    API -->|Online queries only| Provider["SerpAPI"]
+```
+
+PostgreSQL stores accounts and password reset records. The application reads catalogue files, model assets and saved evaluation results separately. FastAPI loads the retrieval engines once per process and initializes the detector on demand.
+
+### User workflow
+
+```mermaid
+flowchart TD
+    Open["Open VisualFind"] --> Session{"Active session?"}
+    Session -->|No| Login["Register if needed, then log in"]
+    Login --> Home["Dashboard"]
+    Session -->|Yes| Home
+    Home --> Source{"Search source"}
+    Source -->|Local| Local["Choose input, model and optional filters"]
+    Source -->|Online| Online["Submit one image, text or combined query"]
+    Local --> Results["Review results and match explanations"]
+    Online --> Links["Review stores, prices and product links"]
+    Home --> Compare["View model comparison or project information"]
+```
+
+### Local image search
+
+```mermaid
+flowchart TD
+    Input["Validate and decode upload or public URL"] --> Detect{"Automatic detection?"}
+    Detect -->|Yes| Boxes["Grounding DINO proposals"]
+    Boxes --> Verify["CLIP verification, crop checks and shoe grouping"]
+    Verify --> Match{"Compatible product groups?"}
+    Match -->|Yes| Crops["One query per group"]
+    Match -->|No| Whole["Whole-image query"]
+    Detect -->|No| Whole
+    Crops --> Encode["ResNet50 or CLIP features"]
+    Whole --> Encode
+    Encode --> Text["Combine with CLIP text features if supplied"]
+    Text --> Filter{"Category, color or gender restrictions?"}
+    Filter -->|Yes| Exact["Exact search over eligible vectors"]
+    Filter -->|No| All["Flat or HNSW search"]
+    Exact --> Rank["Score, rank and remove duplicates"]
+    All --> Rank
+    Rank --> Return["Return up to five matches per query"]
+```
+
+The browser enables detection for local image queries. Hat-only proposals need independent CLIP agreement. CLIP can also correct a proposed garment to a scarf. Compatible crops are batched and CLIP features are reused when the prepared inputs match. Text-only requests skip detection.
+
+## Technology stack
+
+| Technology | Role |
 |---|---|
-| Browser | React 19, React Router, Axios, Vite, Tailwind CSS and the original V2 dashboard stylesheet |
-| Application | Python, FastAPI, Uvicorn, Pydantic, Pillow, NumPy and pandas. The authenticated Jinja2 interface remains available. |
-| Accounts | PostgreSQL 16 in Docker, SQLAlchemy, psycopg2 and Alembic. Password hashing uses pwdlib with Argon2. PyJWT handles session tokens. |
-| Vision and search | PyTorch, torchvision ResNet50, Hugging Face Transformers for CLIP and Grounding DINO, CPU FAISS |
-| Optional services | KaggleHub for dataset access, SMTP for password recovery and SerpAPI for online products |
+| React 19, React Router, Axios, Vite, Tailwind CSS | Dashboard, protected routes, credentialed requests, development server and styling |
+| Python 3.12, FastAPI, Uvicorn, Pydantic, Jinja2 | Request validation, HTTP API and retained HTML dashboard |
+| PostgreSQL 16, Docker, SQLAlchemy, psycopg2, Alembic | Local database container, ORM, database driver and migrations |
+| PyJWT, pwdlib with Argon2, python-dotenv | Session tokens, password hashing and backend configuration |
+| Pillow, pandas, NumPy, KaggleHub | Image processing, metadata, vector operations and dataset access |
+| PyTorch, torchvision, Transformers | Pretrained ResNet50, CLIP and Grounding DINO inference |
+| FAISS CPU, Git LFS | Vector retrieval and distribution of large generated files |
+| SerpAPI, SMTP | Optional external product search and password recovery email |
+| pytest, HTTPX, scikit-learn, Matplotlib | Regression and API tests, evaluation and saved visualizations |
 
-### Request workflow
-
-1. React uses the credentialed Axios client to call `/api/auth/me`. FastAPI verifies the JWT in the HTTP-only `access_token` cookie and looks up the active user in PostgreSQL. The dashboard loads filters and saved comparison data from `/api/search-options`.
-2. Search submits one multipart request to `/api/search`. FastAPI validates the inputs. Online requests use the external provider. Local keyword queries search metadata directly. Semantic text queries use CLIP.
-3. Local image queries use Grounding DINO proposals and CLIP category verification. The pipeline groups likely shoe pairs and adjusts heavily occluded garment crops. Hat-only proposals require independent CLIP agreement. CLIP can correct a proposed region to a scarf. Manual category filtering and whole-image fallback apply before retrieval.
-4. The backend reuses loaded models, batches compatible crops and reuses CLIP crop embeddings when the inputs match. It searches the saved FAISS indexes or eligible catalogue vectors, scores candidates and removes duplicates.
-5. React renders the returned image preview, boxes, crops, group results and actual retrieval mode. A ResNet50 Grad-CAM request sends the original image or URL, product ID and any group box to `/api/explain`. Catalogue photos are served from disk. PostgreSQL stores account and recovery data.
-
-### Repository layout
-
-| Path | Purpose |
-|---|---|
-| `frontend/src/App.jsx`, `frontend/src/components/`, `frontend/src/pages/` | Protected dashboard, navbar, sidebar, search, comparison, About and account pages |
-| `frontend/src/api/axios.js`, `frontend/src/context/AuthContext.jsx` | API base URL, credentials and session state |
-| `frontend/src/dashboard.css`, `frontend/src/index.css` | Dashboard integration and frontend styles |
-| `auth/`, `database/connection.py` | Account routes, schemas, authentication, ORM models and database sessions |
-| `alembic.ini`, `alembic/versions/`, `alembic/env.py` | Database migrations and SQLAlchemy configuration |
-| `email_service.py`, `password_reset.py` | SMTP delivery and password reset helpers |
-| `app.py`, `config.py` | API routes, application lifecycle, model settings, and category mapping |
-| `templates/`, `static/` | Jinja templates, JavaScript, and CSS |
-| `data/`, `preprocessing/` | Source metadata, local photos, input validation, preprocessing, and detection |
-| `feature_extraction/`, `indexing/` | Encoders, embedding utilities, and FAISS index management |
-| `retrieval/` | ResNet50, CLIP, keyword and online search, and Grad-CAM in `explainability.py` |
-| `outputs/` | Production catalogue, split IDs, product mappings, embeddings, and indexes |
-| `evaluation/`, `benchmark/` | Split handling, metric calculations, historical results, and duplicate-aware results |
-| `tests/`, `Docs/` | Regression tests, project notes, and reference material |
-
-## Dataset and retrieval configuration
+## Dataset and retrieval
 
 The catalogue comes from the [Fashion Product Text Images Dataset](https://www.kaggle.com/datasets/nirmalsankalana/fashion-product-text-images-dataset). The raw CSV in `data/data.csv` contains 44,441 records. Cleaning retained 44,434 unique product IDs in `outputs/metadata.csv`. Color and gender tags are extracted from product names and can be missing or inaccurate.
 
@@ -70,83 +117,104 @@ The catalogue comes from the [Fashion Product Text Images Dataset](https://www.k
 - **FAISS** uses inner product on L2-normalized vectors. `IndexFlatIP` is exact. `IndexHNSWFlat` uses `M=32`, `efConstruction=200` and `efSearch=64`. Unrestricted HNSW can fall back to Flat. Category, color or gender restrictions use exact similarity over eligible vectors. Detected categories often trigger this path.
 - **Ranking** applies a 0.5 cosine cutoff for ResNet50 and uses 80% cosine plus 20% CIELAB-based color similarity when color is available. CLIP ranks by cosine similarity. Both vector engines check normalized names and cached SHA-256 photo digests in final score order. Cache entries depend on file path and modification time.
 
+See the [model guide](models/README.md) for pretrained weight sources and cache locations.
+
+### Offline catalogue preparation
+
+These steps describe how the existing assets were produced. **Skip them for normal installation.** Rebuilding can overwrite the published assets.
+
+1. [Dataset preparation](backend/preprocessing/dataset.py) validates filenames and image contents, removes invalid records and duplicate filenames or IDs, and writes cleaned metadata. Seven records were removed for missing or blank metadata. See [Onkar’s original dataset report](docs/Onkar_Dataset_Management.md).
+2. [Embedding generation](backend/feature_extraction/embeddings.py) encodes the photos in metadata order, L2-normalizes the vectors and saves `embeddings.npy` and `product_mapping.json` for each encoder.
+3. [Index management](backend/indexing/index_manager.py) builds the model-specific `flat_index.faiss` and `hnsw_index.faiss` files. The mappings connect vector positions to product IDs. Keep the files for each model together.
+4. [Evaluation](backend/evaluation/evaluation.py) uses the saved embeddings and separate gallery and test IDs. Its temporary gallery indexes leave production search unchanged.
+
+## Repository layout
+
+| Path | Responsibility |
+|---|---|
+| [frontend/](frontend/) | React application, account pages, API client, dashboard components and Vite configuration |
+| [backend/](backend/) | `app.py`, `config.py`, `requirements.txt`, SMTP and reset helpers |
+| `backend/auth/`, `backend/database/`, `backend/alembic/` | Authentication, database sessions, ORM models and versioned migrations |
+| `backend/preprocessing/`, `backend/feature_extraction/` | Input validation, detection, cropping and encoders |
+| `backend/indexing/`, `backend/retrieval/`, `backend/evaluation/` | FAISS, ranking, keyword and online search, Grad-CAM and evaluation |
+| `backend/templates/`, `backend/static/` | Jinja dashboard, JavaScript and the original CSS shared with React |
+| [data/](data/) | Source metadata and optional local catalogue photos |
+| [models/](models/README.md) | Pretrained model loading instructions |
+| [outputs/](outputs/) | Cleaned metadata, split IDs, product mappings, embeddings and indexes |
+| [benchmark/](benchmark/) | Historical and duplicate-aware evaluation results |
+| [tests/](tests/) | Automated tests, import setup and [sample images](tests/sample_images/) |
+| [docs/](docs/) | Dataset notes, [presentations](docs/Presentations/) and [research papers](docs/Research%20Papers/) |
+| `.env.example`, `.gitignore`, `.gitattributes` | Configuration template, local exclusions and Git LFS rules |
+
 ## First-time Windows setup
 
-Use PowerShell with Git, Git LFS, Python 3.12, Node.js 22 with npm and Docker Desktop running Linux containers. The local environment used Python 3.12.4 and Node.js 22.16.0. Docker runs PostgreSQL only. Run Python and Node on Windows.
+Use PowerShell. Install [Git for Windows](https://gitforwindows.org/), [Git LFS](https://git-lfs.com/), [Python 3.12](https://www.python.org/downloads/windows/) with the Windows launcher, [Node.js 22](https://nodejs.org/en/download) with npm and [Docker Desktop](https://www.docker.com/products/docker-desktop/). Start Docker Desktop in Linux container mode. Docker runs PostgreSQL only. Python and Node run on Windows.
 
-### 1. Obtain the integrated checkout
+### 1. Get the verification branch
 
-**Branch availability.** The integration was tested in the `feature/auth-integration` working tree. A clone includes only published commits. If the integration branch or its files have not been published, obtain the complete working copy from the team before continuing. The V2 reference at `57c8064` alone lacks the React and authentication integration.
-
-Once the branch is available remotely, run:
+The commands below require the restructured files to be committed and published. If the branch is unavailable on GitHub, obtain the complete verification checkout from the team. A clone cannot include uncommitted moves. **After the merge to `main`, replace `--branch refactor/project-structure` with `--branch main` in the clone command.**
 
 ```powershell
+git --version
 git lfs install
-git clone --branch feature/auth-integration https://github.com/Saiabhinay2005/Visual-Product-Similarity-Search-Engine.git
+py -3.12 --version
+node --version
+npm.cmd --version
+docker version
+
+git clone --branch refactor/project-structure https://github.com/Saiabhinay2005/Visual-Product-Similarity-Search-Engine.git
 Set-Location Visual-Product-Similarity-Search-Engine
+git branch --show-current
 git lfs pull
 git lfs ls-files
-Get-Item .\frontend\package-lock.json, .\auth\routes.py, .\database\connection.py, .\alembic.ini
+Get-Item .\backend\app.py, .\backend\alembic.ini, .\frontend\package-lock.json, .\.env.example
 ```
 
-If you already have the integrated working copy, start in its root and skip cloning. The six Git LFS objects total about 1.29 GiB. Each of `outputs/resnet50/` and `outputs/clip/` should contain `embeddings.npy`, `flat_index.faiss`, `hnsw_index.faiss`, and a matching `product_mapping.json`. The production application loads the saved indexes and mappings. The evaluation uses the saved embeddings. If the large files are still small text pointers, resolve Git LFS access before running either workflow.
+Run the remaining commands from the repository root. Git LFS retrieves six generated files (about 1.29 GiB) across `outputs/resnet50/` and `outputs/clip/`. Each directory contains one embedding array and two indexes, plus a mapping tracked by ordinary Git. If the binary files are still small text pointers, resolve LFS access before starting the backend.
 
-### 2. Install dependencies
-
-Run commands from the repository root unless a step changes directory. Using the virtual environment's executable directly avoids PowerShell activation policy issues.
+### 2. Install the backend and frontend
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r .\backend\requirements.txt
 .\.venv\Scripts\python.exe -m pip check
 npm.cmd --prefix frontend ci
 ```
 
-### 3. Configure the backend
+The commands use the virtual environment directly, so PowerShell activation is optional.
 
-Create an ignored `.env` file beside `app.py`. Preserve any existing configuration. Use these placeholders as a guide and replace both secrets locally. The example database and role are local setup choices. Keep them consistent with the container commands below.
+### 3. Prepare catalogue images and pretrained weights
 
-```dotenv
-DATABASE_URL=postgresql+psycopg2://visualfind:REPLACE_DB_PASSWORD@127.0.0.1:5432/visualfind
-JWT_SECRET_KEY=REPLACE_JWT_SECRET
-JWT_ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-```
+The raw image collection is excluded from Git. Place the original files directly under `data/images/` or `data/data/`, with filenames matching the metadata's `image_path` column. The app uses the first existing directory in that order. If neither exists, it asks KaggleHub for the cached or downloaded dataset. Avoid leaving an empty image directory that shadows the correct one.
 
-For a **new** installation, this optional PowerShell block creates the file above with independent random secrets. Use it instead of creating the file manually. Exclusive creation prevents overwriting an existing file.
+The first startup loads ResNet50 and CLIP. The first automatic image search loads Grounding DINO. Allow network access for any missing dataset or pretrained weights, or prepopulate the local caches. Training, embedding generation and index rebuilding are unnecessary for this setup.
 
-```powershell
-@'
-from secrets import token_hex
+Git LFS supplies neither the photos nor the pretrained weights. See [models/README.md](models/README.md) for first-run and offline instructions.
 
-with open(".env", "x", encoding="utf-8") as config:
-    config.write(f"DATABASE_URL=postgresql+psycopg2://visualfind:{token_hex(24)}@127.0.0.1:5432/visualfind\n")
-    config.write(f"JWT_SECRET_KEY={token_hex(32)}\n")
-    config.write("JWT_ALGORITHM=HS256\nACCESS_TOKEN_EXPIRE_MINUTES=30\n")
-'@ | .\.venv\Scripts\python.exe -
-```
+### 4. Configure the root environment
 
-For manual configuration, URL-encode special characters in the database password within `DATABASE_URL`. The login cookie has a fixed 30-minute maximum age. Keep the token lifetime aligned for local testing.
-
-The following settings are optional for local catalogue use. Add only the services you intend to use, replacing the placeholders with private values. Keep secrets out of Git, React code and `VITE_*` variables.
-
-```dotenv
-SERPAPI_API_KEY=REPLACE_WITH_PRIVATE_API_KEY
-MAIL_USERNAME=sender@example.com
-MAIL_PASSWORD=REPLACE_WITH_SMTP_PASSWORD
-MAIL_FROM=sender@example.com
-MAIL_SERVER=smtp.gmail.com
-MAIL_PORT=587
-MAIL_STARTTLS=True
-MAIL_SSL_TLS=False
-```
-
-### 4. Create PostgreSQL and apply migrations
-
-For a fresh database, the following commands pass the password from the local SQLAlchemy URL to Docker without putting it in the command line. The container binds only to the local machine and persists data in a named volume.
+Create the private `.env` beside the root README from [the template](.env.example). The guard preserves an existing installation.
 
 ```powershell
-$env:POSTGRES_PASSWORD = .\.venv\Scripts\python.exe -c "from database.connection import engine; print(engine.url.password)"
+if (-not (Test-Path -LiteralPath .\.env)) {
+    Copy-Item -LiteralPath .\.env.example -Destination .\.env
+}
+notepad.exe .\.env
+```
+
+- Set `DATABASE_URL` to `postgresql+psycopg2://visualfind:REPLACE_DB_PASSWORD@127.0.0.1:5432/visualfind` for the example container below. Choose a private password and URL-encode any reserved characters in the URL.
+- Set `JWT_SECRET_KEY` to an independent, randomly generated secret. Use a password manager to generate and store both values. Keep `JWT_ALGORITHM=HS256` and `ACCESS_TOKEN_EXPIRE_MINUTES=30` for the default local setup. The cookie has a 30-minute maximum age.
+- Leave `SERPAPI_API_KEY` empty for catalogue-only search. Configure the template's `MAIL_*` settings only for SMTP recovery. Leave the optional CPU overrides commented out unless you need explicit thread limits.
+
+Save and close the file. Keep secrets out of Git, screenshots and frontend variables.
+
+### 5. Create PostgreSQL and apply migrations
+
+For a fresh database, enter the same database password in its original, unencoded form when prompted. Docker receives it through the PowerShell process environment. The named volume persists data across container restarts.
+
+```powershell
+$password = Read-Host "PostgreSQL password" -AsSecureString
+$env:POSTGRES_PASSWORD = [System.Net.NetworkCredential]::new("", $password).Password
 try {
     docker run --name visualfind-postgres `
         -e POSTGRES_USER=visualfind -e POSTGRES_DB=visualfind -e POSTGRES_PASSWORD `
@@ -154,51 +222,52 @@ try {
         -d postgres:16
 } finally {
     Remove-Item Env:POSTGRES_PASSWORD
+    Remove-Variable password
 }
 docker exec visualfind-postgres pg_isready -U visualfind -d visualfind
 ```
 
-Wait until `pg_isready` reports that PostgreSQL is accepting connections. If the container already exists, use `docker start visualfind-postgres` and the credentials used when it was initialized. Changing `.env` alone does not change the password in an existing database.
+Repeat the readiness check until PostgreSQL accepts connections. For an existing container, skip creation and use its original credentials. Editing `.env` alone does not change an initialized database password.
 
 ```powershell
-.\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic -c .\backend\alembic.ini upgrade head
+.\.venv\Scripts\python.exe -m alembic -c .\backend\alembic.ini current
 ```
 
-Alembic reads `DATABASE_URL` through `database/connection.py`. Revision `d0557d887adc` creates `users` and `31450074dea4` adds `password_reset_tokens`. Run the upgrade again after pulling new migrations.
-
-### 5. Supply catalogue images and model weights
-
-The raw image collection is excluded from Git. Place the original files directly under `data/images/` or `data/data/`, with filenames matching the metadata's `image_path` column. The app uses the first existing directory in that order. If neither exists, it asks KaggleHub for the cached or downloaded dataset. Avoid leaving an empty image directory that shadows the correct one.
-
-The first startup loads ResNet50 and CLIP. The first automatic image search loads Grounding DINO. Allow network access for any missing dataset or pretrained weights, or prepopulate the local caches. Training, embedding generation and index rebuilding are unnecessary for this setup.
-
-Continue with the two application terminals below. The newly created container is already running.
+Revision `d0557d887adc` creates `users` and `31450074dea4` adds `password_reset_tokens`. Apply `upgrade head` again when new migrations arrive. For the first launch, continue directly to the two terminals below.
 
 ## Daily startup
 
-Start Docker Desktop. If PostgreSQL is stopped, start it and check readiness. Use the role and database from your local setup.
+Start Docker Desktop. If PostgreSQL is stopped, run the following commands with your database role and database name.
 
 ```powershell
 docker start visualfind-postgres
 docker exec visualfind-postgres pg_isready -U visualfind -d visualfind
 ```
 
-**Terminal 1 — FastAPI**, from the repository root:
+Open two PowerShell terminals in the repository root.
+
+**Terminal 1 — FastAPI**
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-**Terminal 2 — React**, from the repository root:
+**Terminal 2 — React**
 
 ```powershell
 npm.cmd --prefix frontend run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Open [React](http://localhost:5173/), [register](http://localhost:5173/register) and [log in](http://localhost:5173/login). Try `test_image.jpg` with **Local Catalogue** selected. The initial choices are ResNet50 and HNSW.
+Open [VisualFind](http://localhost:5173/). The [authenticated Jinja dashboard](http://localhost:8000/) and [FastAPI docs](http://localhost:8000/docs) share the backend port. Use `localhost` consistently in the browser. CORS allows `http://localhost:5173` and Axios sends credentials to `http://localhost:8000`. An unauthenticated `GET /api/search-options` should return 401. A 404 can indicate an older backend on port 8000.
 
-The [FastAPI backend](http://localhost:8000/) serves the authenticated legacy dashboard. [Interactive API documentation](http://localhost:8000/docs) is available separately. Use `localhost` consistently in the browser. The configured CORS origin is `http://localhost:5173` and Axios sends credentials to `http://localhost:8000`. If `/api/search-options` returns 404, check for an older server on port 8000. A current server returns 401 before login.
+## Usage
+
+1. [Register](http://localhost:5173/register) and [log in](http://localhost:5173/login). On refresh, React checks `/api/auth/me` to restore the session.
+2. Leave **Local Catalogue**, **ResNet50** and **HNSW** selected. Upload [tests/sample_images/test_image.jpg](tests/sample_images/test_image.jpg) to try outfit detection or [tests/sample_images/cropped_test.jpg](tests/sample_images/cropped_test.jpg) for a cropped product.
+3. Select **Search Similar Products**. Inspect the boxes, crop previews and actual search index. Expand **Why this match?** or use **Show Grad-CAM** on a ResNet50 image result. Select a product image for details.
+4. Try **Text** with `brown leather belt` under both models. **Image + Text** selects CLIP automatically. **Reset** clears the query and filters.
+5. Open **Model Comparison** for the saved metrics and four confusion matrices. Use the profile menu to log out.
 
 ## API
 
@@ -237,9 +306,11 @@ To try a local request, log in through React, open the API documentation in the 
 
 The [duplicate-aware report](benchmark/duplicate_aware/REPORT.md) covers the full benchmark, product-level examples, browser checks, and an independent visual review procedure. The original split had 35,546 gallery items and 8,888 test items. **233 test images had byte-identical copies in the gallery**, even though their product IDs differed.
 
-The evaluator keeps one representative per identical photo, prefers the gallery, and excludes photos with conflicting category or color labels. It uses **34,972 gallery photos and 8,638 test queries** for both models. It builds temporary gallery-only indexes from existing embeddings. The original split IDs and production indexes stay intact.
+The original seed-42 split was stratified within categories and kept singletons in the gallery. The evaluator keeps one representative per identical photo, prefers the gallery, and excludes photos with conflicting category or color labels. It uses **34,972 gallery photos and 8,638 test queries** for both models. It builds temporary gallery-only indexes from existing embeddings. The original split IDs and production indexes stay intact.
 
 ### Unrestricted vector search
+
+The evaluation covered 136 of 142 categories as queries. After one warmup per index, each saved query vector was searched with Flat and then HNSW. Times below cover vector search and lightweight result capture only.
 
 | Model | Index | Top-1 category | Precision@5 | Recall@5 | ANN recall@5 | Color agreement | Mean / P95 search (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -257,15 +328,20 @@ CLIP led on these category and color measures. Shape, material, pattern, and per
 
 Full catalogue index sizes shown in the dashboard are 347.14 MiB (ResNet50 Flat), 358.68 MiB (ResNet50 HNSW), 86.79 MiB (CLIP Flat) and 98.32 MiB (CLIP HNSW). These sizes refer to the production indexes, separate from the temporary evaluation gallery.
 
-### Previously measured end-to-end performance
+### Historical end-to-end API measurements
 
-On an Intel Core i7-1165G7, warm automatic search averaged **9.18 s for ResNet50** and **9.07 s for CLIP** across 17 images per model. Direct unfiltered HNSW requests averaged **176 ms** and **137 ms** respectively across 12 catalogue images per model. These local API measurements include serialization and exclude network transit, process startup, and browser rendering. The workloads differ. Detection dominates the automatic path and CPU load affects timings.
+On an Intel Core i7-1165G7, the [evaluation report](benchmark/duplicate_aware/REPORT.md) recorded the following warm requests. Timings include backend processing and response serialization. They exclude process startup, network transit and browser rendering.
 
-These measurements come from the linked evaluation report and predate the latest crop, verification and duplicate-removal changes. The Model Comparison page reads the saved metrics and confusion matrices directly.
+| API workload per model | ResNet50 mean / P95 | CLIP mean / P95 |
+|---|---:|---:|
+| Automatic detection, 17 images | 9.179 / 10.284 s | 9.074 / 10.239 s |
+| Direct whole-image HNSW, 12 unfiltered catalogue images | 175.56 / 278.79 ms | 136.92 / 148.63 ms |
+
+Detection dominated the automatic path. **The three-second end-to-end target was not achieved for automatic multi-object search on this CPU.** The fast direct requests bypass detection and use a different workload. These historical measurements predate later crop, verification, duplicate-removal and authentication changes.
 
 ## Testing
 
-From the repository root, use the project interpreter and the frontend's installed tools.
+Run from the repository root. The test configuration adds `backend/` to the Python import path.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -q
@@ -275,23 +351,29 @@ Push-Location frontend
 Pop-Location
 ```
 
-**Recorded validation**
+**Recorded results**
 
-- The final integration run passed **127 backend tests** and the React production build. The automated authentication tests in `tests/test_search_auth.py` use isolated SQLite. Live browser checks separately exercised local PostgreSQL, registration, login, session persistence, logout, unauthorized requests and expired sessions.
-- Live integration used the React development server and the current FastAPI code on a temporary port because an older process occupied 8000. It covered upload and public URL search, both encoders, both indexes, keyword, semantic and combined queries, filters, actual mode display, explanations, one ResNet50 Grad-CAM request, reset, comparison, all four matrices and About.
-- `test_image.jpg` returned three groups and 15 recommendations with ResNet50. `test_image1.jpg` returned five groups and 25 recommendations with CLIP. Both checks verified crop previews and box alignment. Extra local test images may be absent from a fresh checkout.
-- The subsequent React dashboard restoration passed a production build, focused ESLint and desktop/mobile browser checks using mocked API responses, saved metrics and original matrix images. It did not repeat live inference.
-- **Live password recovery and live online search were not verified during final integration testing.** Online checks used a mocked provider to avoid SerpAPI charges.
+- After backend relocation, **127 tests passed** and the React production build succeeded. FastAPI startup loaded both 44,434-product mappings and all four indexes. Alembic reported the existing database at head.
+- Automated authentication tests use SQLite. Earlier live integration checks used PostgreSQL, React and FastAPI on a temporary backend port. They covered login, session persistence and expiry, logout, protected requests, all local query types, filters, grouped results, Grad-CAM and comparison pages. The outfit sample returned three groups and 15 matches. A separate local image returned five groups and 25 matches.
+- Dashboard restoration checks used mocked API responses and saved evaluation assets. **Live password recovery and live online search were not verified during final integration testing.** External product responses were mocked to avoid API charges.
 
-### Optional benchmark reproduction
+<details>
+<summary>Optional benchmark reproduction</summary>
 
-To reproduce the duplicate-aware benchmark, point both commands at the same local catalogue directory. These commands **overwrite the corresponding results under `benchmark/duplicate_aware/`**. Use a separate checkout to retain the published run unchanged.
+These commands **overwrite the corresponding duplicate-aware reports**. Use a separate checkout to retain the published results. Point `$images` at the folder containing the actual catalogue photos.
 
 ```powershell
-$images = '.\data\images'
-.\.venv\Scripts\python.exe -m evaluation.evaluation --model resnet50 --image-dir $images
-.\.venv\Scripts\python.exe -m evaluation.evaluation --model clip --image-dir $images
+$images = (Resolve-Path .\data\images).Path
+Push-Location backend
+try {
+    ..\.venv\Scripts\python.exe -m evaluation.evaluation --model resnet50 --image-dir $images
+    ..\.venv\Scripts\python.exe -m evaluation.evaluation --model clip --image-dir $images
+} finally {
+    Pop-Location
+}
 ```
+
+</details>
 
 ## Known limitations
 
@@ -300,6 +382,10 @@ $images = '.\data\images'
 - SHA-256 detects identical files. Re-encoded photographs and visually similar variants can still appear together. Deduplication runs independently for each product group.
 - Independent box annotations and human relevance ratings were unavailable. Detection precision, localization accuracy and subjective visual relevance remain unmeasured.
 - The development configuration uses local HTTP, fixed browser origins and a local session cookie. Production deployment and security hardening have not been validated.
+
+### Future improvements
+
+Priorities are to collect independent bounding-box annotations and blinded relevance ratings, improve difficult crops and near-duplicate handling, and reduce CPU detection latency while retaining small-object accuracy. Live recovery, online provider behavior and deployment security need separate validation.
 
 ## Team contributions
 

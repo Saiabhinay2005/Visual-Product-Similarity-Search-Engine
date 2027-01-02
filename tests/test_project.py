@@ -1,4 +1,4 @@
-import sys, pandas as pd, pytest, torch, numpy as np, json, faiss
+import pandas as pd, pytest, torch, numpy as np, json, faiss
 
 from preprocessing import image_input
 from retrieval import similarity_search as ss
@@ -7,8 +7,6 @@ from io import BytesIO
 from unittest.mock import patch, Mock, MagicMock
 
 from PIL import Image
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from preprocessing.dataset import load_metadata, inspect_dataset, validate_images, clean_metadata, save_metadata, prepare_dataset
 from preprocessing.image_input import validate_image_file, download_image, load_image, validate_image_url

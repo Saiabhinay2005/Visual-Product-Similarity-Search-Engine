@@ -17,6 +17,7 @@ env/
 # Local configuration and credentials
 .env
 .env.*
+!/.env.example
 .envrc
 *.env
 .secrets/

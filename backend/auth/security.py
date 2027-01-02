@@ -2,6 +2,7 @@
 import os
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import jwt
 from pwdlib import PasswordHash
@@ -9,7 +10,7 @@ from dotenv import load_dotenv
 
 
 # Load environment variables
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 # Password hashing configuration
 password_hash = PasswordHash.recommended()

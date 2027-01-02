@@ -1,7 +1,9 @@
-from pathlib import Path
 import os
+from pathlib import Path
+
 # Project directories
-BASE_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = Path(__file__).resolve().parent
+BASE_DIR = BACKEND_DIR.parent
 DATA_DIR = BASE_DIR / "data"
 OUTPUTS_DIR = BASE_DIR / "outputs"
 RESNET50_DIR = OUTPUTS_DIR / "resnet50"

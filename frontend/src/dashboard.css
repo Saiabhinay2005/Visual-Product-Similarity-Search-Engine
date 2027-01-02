@@ -1,4 +1,4 @@
-@import "../../static/style.css";
+@import "../../backend/static/style.css";
 
 /* The React root takes the place of the template's flex body. */
 #root {

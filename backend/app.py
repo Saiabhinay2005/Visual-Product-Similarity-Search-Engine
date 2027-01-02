@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from config import (
+    BACKEND_DIR,
     BASE_DIR,
     TOP_K,
     DETECTION_CATEGORY_MAP
@@ -110,12 +111,12 @@ def confusion_matrix_image(model: str, mode: str):
 
 app.mount(
     "/static",
-    StaticFiles(directory=BASE_DIR / "static"),
+    StaticFiles(directory=BACKEND_DIR / "static"),
     name="static"
 )
 
 templates = Jinja2Templates(
-    directory=BASE_DIR / "templates"
+    directory=BACKEND_DIR / "templates"
 )
 
 
