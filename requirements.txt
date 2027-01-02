@@ -14,5 +14,11 @@ uvicorn
 jinja2
 python-multipart
 python-dotenv
+SQLAlchemy>=2.0
+alembic
+psycopg2-binary
+PyJWT
+pwdlib[argon2]
+pydantic[email]>=2
 httpx
 pytest

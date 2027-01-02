@@ -1,0 +1,62 @@
+@import "../../static/style.css";
+
+/* The React root takes the place of the template's flex body. */
+#root {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Keep the authentication theme's global effects off the dashboard. */
+main, main > div, aside { animation: none; }
+header { backdrop-filter: none; }
+fieldset.app-layout { min-width: 0; }
+input::placeholder, textarea::placeholder { color: revert; }
+#category-message:empty { display: block; }
+.information-card p:not(.metric-note) { margin-bottom: 1em; }
+.product-info { scroll-margin-top: 100px; }
+button:not(:disabled):active { transform: none; }
+input:not([type="file"]):focus, textarea:focus, select:focus {
+    border-color: var(--border);
+    box-shadow: none;
+}
+
+.profile { position: relative; }
+.navigation { margin-left: auto; }
+.profile > button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
+    color: var(--nav-text);
+}
+.profile span {
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.profile button strong { display: none; }
+.profile-dropdown {
+    position: absolute;
+    top: calc(100% + 12px);
+    right: 0;
+    width: 240px;
+    padding: 16px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-hover);
+    overflow-wrap: anywhere;
+}
+.profile-dropdown button { margin-top: 12px; width: 100%; }
+.product-card > button { text-align: left; flex-shrink: 0; }
+.product-card > button:focus-visible { outline-offset: -2px; }
+.product-info .product-image { height: 260px; }
+.product-info button { margin: 8px 8px 0 0; }
+
+@media (max-width: 900px) {
+    .navigation { order: 1; margin-left: 0; }
+    .profile span { display: none; }
+    .profile button strong { display: inline; }
+}

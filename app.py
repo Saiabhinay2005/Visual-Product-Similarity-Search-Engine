@@ -13,6 +13,7 @@ import torch
 from PIL import Image, ImageOps
 
 from fastapi import (
+    Depends,
     FastAPI,
     Request,
     UploadFile,
@@ -20,6 +21,7 @@ from fastapi import (
     Form,
     HTTPException
 )
+from auth.routes import get_current_user, router as auth_router
 
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -45,7 +47,7 @@ from retrieval.clip_search import CLIPSearch
 from retrieval.text_search import search_text
 from retrieval.external_search import search_online
 from retrieval.explainability import generate_gradcam
-
+from fastapi.middleware.cors import CORSMiddleware
 
 # Load models, indexes and dataset images
 @asynccontextmanager
@@ -84,6 +86,14 @@ app = FastAPI(
     version="2.0",
     lifespan=lifespan
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(auth_router)
 
 EVALUATION_DIR = BASE_DIR / "benchmark" / "duplicate_aware"
 
@@ -573,13 +583,8 @@ def search_products(
     return data
 
 
-# Render HTML page
-def render_page(
-    request: Request,
-    status_code: int = 200,
-    **data
-):
-
+@app.get("/api/search-options", dependencies=[Depends(get_current_user)])
+def search_options(request: Request):
     metadata = request.app.state.resnet_engine.metadata
 
     comparison = []
@@ -588,8 +593,22 @@ def render_page(
         if path.is_file():
             comparison.append(json.loads(path.read_text(encoding="utf-8")))
 
-    context = {
+    return {
         "comparison": comparison,
+        "categories": sorted(metadata["category"].dropna().unique().tolist()),
+        "colors": sorted(metadata["color"].dropna().unique().tolist()),
+        "genders": sorted(metadata["gender"].dropna().unique().tolist()),
+    }
+
+
+# Render HTML page
+def render_page(
+    request: Request,
+    status_code: int = 200,
+    **data
+):
+    context = {
+        **search_options(request),
         "results": [],
         "total_results": 0,
         "objects": [],
@@ -606,16 +625,7 @@ def render_page(
         "image_url": "",
         "category": "",
         "color": "",
-        "gender": "",
-        "categories": sorted(
-            metadata["category"].dropna().unique().tolist()
-        ),
-        "colors": sorted(
-            metadata["color"].dropna().unique().tolist()
-        ),
-        "genders": sorted(
-            metadata["gender"].dropna().unique().tolist()
-        )
+        "gender": ""
     }
 
     context.update(data)
@@ -629,14 +639,14 @@ def render_page(
 
 
 # Homepage
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, dependencies=[Depends(get_current_user)])
 def home(request: Request):
 
     return render_page(request)
 
 
 # HTML search endpoint
-@app.post("/search", response_class=HTMLResponse)
+@app.post("/search", response_class=HTMLResponse, dependencies=[Depends(get_current_user)])
 def search(
     request: Request,
     file: UploadFile | None = File(None),
@@ -695,7 +705,7 @@ def search(
 
 
 # JSON search endpoint
-@app.post("/api/search")
+@app.post("/api/search", dependencies=[Depends(get_current_user)])
 def api_search(
     request: Request,
     file: UploadFile | None = File(None),
@@ -743,7 +753,7 @@ def api_search(
 
 
 # Detection-only endpoint
-@app.post("/api/detect")
+@app.post("/api/detect", dependencies=[Depends(get_current_user)])
 def detect_products(
     request: Request,
     file: UploadFile | None = File(None),
@@ -804,7 +814,7 @@ def detect_products(
 
 
 # Generate Grad-CAM explanation for a retrieved product
-@app.post("/api/explain")
+@app.post("/api/explain", dependencies=[Depends(get_current_user)])
 def explain_product(
     request: Request,
     product_id: str = Form(...),
